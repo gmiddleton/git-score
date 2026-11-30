@@ -579,19 +579,6 @@ function drawCard(st) {
   c.fillStyle = "rgba(255,255,255,0.15)"; c.fillRect(x, y + 10, small ? 80 : 120, 2); c.fillStyle = COL.accent; c.fillRect(x, y + 10, (small ? 80 : 120) * f, 2);
   c.globalAlpha = 1;
 }
-// the latest event's words, for the video, where nobody can read the page below
-function drawCaption(st, t) {
-  if (st.s.type !== "day") return;
-  let e = null; for (const x of EVENTS) { if (x.t <= t && t - x.t < 80) e = x; if (x.t > t) break; }
-  if (!e || !e.text) return;
-  const g = GEO, kd = KIND[e.kind] || { label: e.kind, color: COL.fg }, a = Math.min(1, (t - e.t) / 3, (80 - (t - e.t)) / 10), x0 = g.mm.x + 6, maxW = g.mm.w * 0.5, y0 = g.mm.y + g.mm.h - 50;
-  c.globalAlpha = a; c.font = `15px ${FONT.body}`; const lines = wrap(e.text, maxW).slice(0, 2);
-  c.fillStyle = "rgba(16,14,27,0.9)"; c.fillRect(x0 - 6, y0 - 22, maxW + 16, 26 + lines.length * 19); c.fillStyle = kd.color; c.fillRect(x0 - 6, y0 - 22, 4, 26 + lines.length * 19);
-  c.textAlign = "left"; c.textBaseline = "alphabetic"; c.font = `600 11px ${FONT.mono}`; c.fillStyle = kd.color; c.fillText(kd.label, x0 + 4, y0 - 6);
-  const lw = c.measureText(kd.label + "  ").width; c.font = `700 15px ${FONT.body}`; c.fillStyle = COL.fg; c.fillText(e.title, x0 + 4 + lw, y0 - 5);
-  c.font = `15px ${FONT.body}`; c.fillStyle = "#d6d0ea"; lines.forEach((ln, k) => c.fillText(ln, x0 + 4, y0 + 15 + k * 19)); c.globalAlpha = 1;
-}
-
 // ---------------- sound ----------------
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 let ac = null, master, revIn, dly, noiseBuf, FUZZ, live = [], BUS = {}, BAND = "orig";
@@ -879,7 +866,6 @@ window.__gitScore = {
     atRest = !!rest; playing = !rest;
     if (!rest && st.reveal > lastReveal) { const durMs = (st.s.type === "day" ? st.s.ticks : 4) * TICK * 1000; for (let i = Math.max(lastReveal + 1, st.reveal - 3); i <= st.reveal; i++) spawnDay(i, durMs, t); lastReveal = st.reveal; }
     draw(rest ? TOTAL - 1 : t, VCLOCK);
-    if (!rest) drawCaption(st, t);
     return cv.toDataURL("image/jpeg", 0.9);
   },
   // the kick drum's times, so the centre of the map pulses with it in the video too
