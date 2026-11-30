@@ -285,14 +285,16 @@ const EV_SHOW = 90;   // ticks an event card stays up on the score
 function layout() {
   const small = W < 600, hud = small ? 70 : 88;
   const stripH = Math.round(H * (small ? 0.46 : VIDEO ? 0.38 : 0.42)), padX = small ? 10 : 18;
-  const mm = { x: padX, y: hud, w: W - padX * 2, h: H - hud - stripH - 6 }, st = { x: padX, y: H - stripH, w: W - padX * 2, h: stripH };
+  const logW = small ? 0 : Math.round(Math.min(340, W * 0.27));
+  const mm = { x: padX, y: hud, w: W - padX * 2 - (logW ? logW + 12 : 0), h: H - hud - stripH - 6 }, st = { x: padX, y: H - stripH, w: W - padX * 2, h: stripH };
   const chRow = small ? 15 : 17, evRows = small ? 2 : 3, evRowH = small ? 15 : 17;
   const eraRow = small ? 10 : 12, eraGap = 2, eraH = ERAS.length * (eraRow + eraGap), axis = small ? 16 : 18, prH = small ? 12 : 14;
   const chY = st.y + chRow / 2, evTop = st.y + chRow + 2, eraTop = evTop + evRows * evRowH + 4;
   const waveTop = eraTop + eraH + 4, waveBot = st.y + st.h - axis - prH - 2;
   GEO = { small, hud, mm, st, chY, evTop, evRows, evRowH, eraTop, eraRow, eraGap, axis, waveTop, waveBot, waveMid: (waveTop + waveBot) / 2, prY: waveBot + prH / 2 + 1,
-    plotX: st.x, plotW: st.w, x: i => st.x + (i + 0.5) * st.w / N, colW: st.w / N };
-  // event cards: each takes the first row that is free at its moment; the card it replaces steps aside
+    plotX: st.x, plotW: st.w, x: i => st.x + (i + 0.5) * st.w / N, colW: st.w / N,
+    log: logW ? { x: W - padX - logW, y: hud - 2, w: logW, h: H - hud - stripH - 6 } : null };
+  // event cards (phones only: wider screens list the latest events in a panel instead): each takes the first row that is free at its moment; the card it replaces steps aside
   c.font = `600 ${small ? 9 : 10}px ${FONT.mono}`;
   const rows = Array.from({ length: evRows }, () => ({ end: -1e9, x1: 0, x2: 0, ev: null }));
   for (const e of EVENTS) {
@@ -354,7 +356,7 @@ function draw(t, now = NOW()) {
   lastT = t;
   const st = stateAt(t);
   c.clearRect(0, 0, W, H);
-  drawMindMap(st, t, now); drawStrip(st, t); drawSparks(st, now); drawHUD(st, t);
+  drawMindMap(st, t, now); drawStrip(st, t); drawLog(st, t); drawSparks(st, now); drawHUD(st, t);
   if (st.s.type === "chapter" && !atRest) drawCard(st);
 }
 function drawMindMap(st, t, now) {
@@ -415,6 +417,40 @@ function drawMindMap(st, t, now) {
     c.fillText("SIZE = COMMITS SO FAR" + (D.meta.highlightLabel ? "   ◯ " + D.meta.highlightLabel.toUpperCase() : "") + "   STRUCK THROUGH: LEFT BEHIND", g.mm.x + 4, g.mm.y + g.mm.h - 2); }
   c.restore();
 }
+// The latest ten events, newest on top. A new one slides in, the rest move down, and the
+// eleventh drops off the bottom, so each stays readable for ten events' worth of time.
+const LOG_SIZE = 10;
+function drawLog(st, t) {
+  const L = GEO.log; if (!L) return;
+  const T = atRest ? TOTAL : t;
+  let k = 0; while (k < EVENTS.length && EVENTS[k].t <= T) k++;
+  const rows = EVENTS.slice(Math.max(0, k - LOG_SIZE - 1), k).reverse();
+  const head = 20, rowH = Math.min(26, (L.h - head) / LOG_SIZE), top = L.y + head;
+  const ag = rows[0] && !atRest ? T - rows[0].t : 99, p = reduceMotion ? 1 : ease(clamp(ag / 4));
+  c.fillStyle = "rgba(23,20,42,0.6)"; c.fillRect(L.x, L.y, L.w, head + rowH * LOG_SIZE + 4);
+  c.font = `600 10px ${FONT.mono}`; c.fillStyle = COL.muted; c.textAlign = "left"; c.textBaseline = "middle";
+  c.fillText("LATEST EVENTS", L.x + 10, L.y + head / 2 + 1);
+  if (!rows.length) { c.font = `12px ${FONT.body}`; c.fillText("Events appear here as they happen.", L.x + 10, top + rowH / 2); return; }
+  c.save(); c.beginPath(); c.rect(L.x, top, L.w, rowH * LOG_SIZE); c.clip();
+  rows.forEach((e, i) => {
+    if (i > LOG_SIZE || (i === LOG_SIZE && p >= 1)) return;
+    const kd = KIND[e.kind] || { label: e.kind.toUpperCase(), color: COL.fg };
+    // each row's top edge: the newest comes down from above the panel, the others move down one place
+    const y = top + (i - 1 + p) * rowH, a = i === 0 ? p : i === LOG_SIZE ? 1 - p : 1;
+    c.globalAlpha = a;
+    if (i === 0 && ag < 40) { c.fillStyle = kd.color; c.globalAlpha = a * 0.16 * (1 - ag / 40); c.fillRect(L.x, y, L.w, rowH); c.globalAlpha = a; }
+    const yy = y + rowH / 2;
+    c.fillStyle = kd.color; c.fillRect(L.x + 4, yy - rowH / 2 + 3, 3, rowH - 6);
+    c.font = `600 9px ${FONT.mono}`; c.fillStyle = kd.color; c.textAlign = "left"; c.fillText(kd.label, L.x + 13, yy - 5);
+    c.font = `9.5px ${FONT.mono}`; c.fillStyle = COL.muted; c.textAlign = "right"; c.fillText(fmtShort(e.i), L.x + L.w - 8, yy - 5);
+    c.font = `600 12.5px ${FONT.body}`; c.fillStyle = COL.fg; c.textAlign = "left";
+    let title = e.title; const maxW = L.w - 22;
+    while (c.measureText(title).width > maxW && title.length > 4) title = title.slice(0, -2);
+    if (title !== e.title) title = title.replace(/\s*\S?$/, "") + "…";
+    c.fillText(title, L.x + 13, yy + 6);
+  });
+  c.restore(); c.globalAlpha = 1;
+}
 function lastReachedChapter(t) { let r = null; for (const ch of CHAPTERS) if (ch.seg.start <= t) r = ch; return r; }
 function drawStrip(st, t) {
   const g = GEO, rev = atRest ? N - 1 : st.reveal, small = g.small, T = atRest ? TOTAL : t;
@@ -436,7 +472,8 @@ function drawStrip(st, t) {
     if (e.t > T) continue;
     const kd = KIND[e.kind] || { label: e.kind.toUpperCase(), color: COL.fg }, ag = t - e.t, live = !atRest && ag >= 0 && ag < e.show, dotY = g.evTop + g.evRows * g.evRowH - 1;
     c.fillStyle = kd.color; c.globalAlpha = 0.9; c.beginPath(); c.arc(e.x, dotY, live && !reduceMotion ? 3.5 : 2, 0, 7); c.fill(); c.globalAlpha = 1;
-    if (!live) continue;
+    if (live && g.log && !reduceMotion && ag < 30) { c.strokeStyle = kd.color; c.globalAlpha = 1 - ag / 30; c.lineWidth = 1.5; c.beginPath(); c.arc(e.x, dotY, 4 + ag / 3, 0, 7); c.stroke(); c.globalAlpha = 1; }
+    if (!live || g.log) continue;
     const a = clamp(ag / 3) * clamp((e.show - ag) / Math.min(12, e.show / 2)), y = g.evTop + e.row * g.evRowH, h = g.evRowH - 2;
     const bx = e.left ? e.x - e.w : e.x, w = e.w * (reduceMotion ? 1 : 0.4 + 0.6 * ease(clamp(ag / 5)));
     c.globalAlpha = a; c.strokeStyle = kd.color; c.beginPath(); c.moveTo(e.x, y + h); c.lineTo(e.x, dotY); c.stroke();
