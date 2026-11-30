@@ -1,0 +1,13 @@
+# Keeps git-score's npm dependencies current. Minor and patch bumps arrive together
+# in one weekly pull request; a major version gets its own, since it can break things.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
