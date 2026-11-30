@@ -32,10 +32,11 @@ npm install
 npm link            # puts `git-score` on your PATH (optional)
 ```
 
-For `--video` you also need ffmpeg, and Playwright with a Chromium:
+For `--video` you also need ffmpeg, and a Chromium for Playwright (which `npm install`
+brings with it):
 
 ```sh
-npm install playwright && npx playwright install chromium   # or a global install
+npx playwright install chromium
 # ffmpeg: brew install ffmpeg / apt install ffmpeg / winget install ffmpeg
 ```
 
@@ -116,8 +117,13 @@ How each count is made:
 ## Develop
 
 ```sh
-npm test       # unit tests, the CLI end to end, and --video when Playwright and ffmpeg are present
+npm test       # unit tests, the CLI end to end, and --video when Chromium and ffmpeg are present
 ```
+
+GitHub Actions runs the same tests on every pull request and every push to `master`
+(`.github/workflows/test.yml`), with ffmpeg and Chromium installed and `REQUIRE_VIDEO` set,
+so there the video test must run rather than skip. Dependabot proposes npm and Actions
+updates each Monday (`.github/dependabot.yml`); CI checks each one before you merge it.
 
 - `src/ingest.js`: reads git.
 - `src/classify.js`: topics and drums.

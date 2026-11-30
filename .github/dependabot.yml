@@ -11,3 +11,12 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+  # the actions the test workflow uses
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
