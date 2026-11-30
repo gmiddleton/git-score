@@ -47,6 +47,28 @@ npx playwright install chromium
 # ffmpeg: brew install ffmpeg / apt install ffmpeg / winget install ffmpeg
 ```
 
+## Uninstall
+
+git-score keeps nothing outside its own folder: no settings, no cache, no background
+service. Undo what you installed, in this order:
+
+```sh
+cd git-score
+npm unlink -g git-score        # only if you ran `npm link`: removes the `git-score` command
+npx playwright uninstall       # only if you installed Chromium for --video: removes the browsers this copy of Playwright downloaded
+cd .. && rm -rf git-score      # the tool itself (on Windows: rmdir /s /q git-score)
+```
+
+`npx playwright uninstall --all` removes every browser Playwright has downloaded on the
+machine, including ones other projects use, so only add `--all` if nothing else needs them.
+Remove ffmpeg only if you installed it just for this: `brew uninstall ffmpeg`,
+`sudo apt remove ffmpeg` or `winget uninstall ffmpeg`.
+
+What git-score made stays where you saved it: the HTML pages and videos you wrote with `-o`
+and `--video`, and any exported from the page, which your browser saved to its downloads
+folder. Delete those yourself if you no longer want them. A video render uses a working
+folder in your system's temp directory and removes it when it finishes, however it finishes.
+
 ## Use
 
 ```sh

@@ -1,11 +1,16 @@
 // Builds throwaway git repositories with commits on chosen days.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+// every throwaway folder goes when the test file finishes (each file runs in its own process)
+const roots = [];
+process.on("exit", () => { for (const r of roots) rmSync(r, { recursive: true, force: true }); });
+
 export function makeRepo(name = "repo") {
-  const dir = path.join(mkdtempSync(path.join(tmpdir(), "git-score-test-")), name);
+  const root = mkdtempSync(path.join(tmpdir(), "git-score-test-")); roots.push(root);
+  const dir = path.join(root, name);
   mkdirSync(dir);
   const git = (args, env = {}) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", HOME: dir, ...env } });
   git(["init", "-q", "-b", "main"]);

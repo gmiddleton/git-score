@@ -81,16 +81,21 @@ export async function renderFrames(page, file, { fps, width, height }, log = () 
 export async function renderVideo(html, out, opts = {}) {
   const o = { fps: 30, width: 1280, height: 720, scale: 1.5, band: "orig", ...opts };
   checkVideoTools();
+  // the working folder goes when the render ends, however it ends (Ctrl-C included)
   const work = mkdtempSync(path.join(tmpdir(), "git-score-"));
-  const { browser, page } = await openPlayer(html, o);
+  const cleanup = () => rmSync(work, { recursive: true, force: true });
+  const onInterrupt = () => { cleanup(); process.exit(130); };
+  process.once("SIGINT", onInterrupt);
   try {
-    o.log?.("Rendering the soundtrack…");
-    await renderAudio(page, path.join(work, "sound.wav"), o.log);
-    o.log?.(`Rendering ${o.width * o.scale}×${o.height * o.scale} frames…`);
-    await renderFrames(page, path.join(work, "video.mp4"), o, o.log);
-  } finally { await browser.close(); }
-  o.log?.("Joining picture and sound…");
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "video.mp4"), "-i", path.join(work, "sound.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-    "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out]);
-  rmSync(work, { recursive: true, force: true });
+    const { browser, page } = await openPlayer(html, o);
+    try {
+      o.log?.("Rendering the soundtrack…");
+      await renderAudio(page, path.join(work, "sound.wav"), o.log);
+      o.log?.(`Rendering ${o.width * o.scale}×${o.height * o.scale} frames…`);
+      await renderFrames(page, path.join(work, "video.mp4"), o, o.log);
+    } finally { await browser.close(); }
+    o.log?.("Joining picture and sound…");
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "video.mp4"), "-i", path.join(work, "sound.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+      "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out]);
+  } finally { process.off("SIGINT", onInterrupt); cleanup(); }
 }
