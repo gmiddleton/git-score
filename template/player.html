@@ -286,14 +286,16 @@ function layout() {
   const small = W < 600, hud = small ? 70 : 88;
   const stripH = Math.round(H * (small ? 0.46 : VIDEO ? 0.38 : 0.42)), padX = small ? 10 : 18;
   const logW = small ? 0 : Math.round(Math.min(340, W * 0.27));
-  const mm = { x: padX, y: hud, w: W - padX * 2 - (logW ? logW + 12 : 0), h: H - hud - stripH - 6 }, st = { x: padX, y: H - stripH, w: W - padX * 2, h: stripH };
+  // the events panel runs the full height on the right; the mind map and the score share the rest
+  const side = logW ? logW + 12 : 0;
+  const mm = { x: padX, y: hud, w: W - padX * 2 - side, h: H - hud - stripH - 6 }, st = { x: padX, y: H - stripH, w: W - padX * 2 - side, h: stripH };
   const chRow = small ? 15 : 17, evRows = small ? 2 : 3, evRowH = small ? 15 : 17;
   const eraRow = small ? 10 : 12, eraGap = 2, eraH = ERAS.length * (eraRow + eraGap), axis = small ? 16 : 18, prH = small ? 12 : 14;
   const chY = st.y + chRow / 2, evTop = st.y + chRow + 2, eraTop = evTop + evRows * evRowH + 4;
   const waveTop = eraTop + eraH + 4, waveBot = st.y + st.h - axis - prH - 2;
   GEO = { small, hud, mm, st, chY, evTop, evRows, evRowH, eraTop, eraRow, eraGap, axis, waveTop, waveBot, waveMid: (waveTop + waveBot) / 2, prY: waveBot + prH / 2 + 1,
     plotX: st.x, plotW: st.w, x: i => st.x + (i + 0.5) * st.w / N, colW: st.w / N,
-    log: logW ? { x: W - padX - logW, y: hud - 2, w: logW, h: H - hud - stripH - 6 } : null };
+    log: logW ? { x: W - padX - logW, y: hud - 2, w: logW, h: H - hud - 6 } : null };
   // event cards (phones only: wider screens list the latest events in a panel instead): each takes the first row that is free at its moment; the card it replaces steps aside
   c.font = `600 ${small ? 9 : 10}px ${FONT.mono}`;
   const rows = Array.from({ length: evRows }, () => ({ end: -1e9, x1: 0, x2: 0, ev: null }));
@@ -417,10 +419,10 @@ function drawMindMap(st, t, now) {
     c.fillText("SIZE = COMMITS SO FAR" + (D.meta.highlightLabel ? "   ◯ " + D.meta.highlightLabel.toUpperCase() : "") + "   STRUCK THROUGH: LEFT BEHIND", g.mm.x + 4, g.mm.y + g.mm.h - 2); }
   c.restore();
 }
-// The latest ten events, newest on top, each with a line of its description; the newest
+// The latest fifteen events, newest on top, each with a line of its description; the newest
 // may use two. A new one slides in, the rest move down (the one it replaces closes to one
-// line), and the eleventh drops off the bottom, so each stays readable for ten events' worth of time.
-const LOG_SIZE = 10, LOG_TEXT_LINES = 2, LOG_LINE = 14;
+// line), and the sixteenth drops off the bottom, so each stays readable for fifteen events' worth of time.
+const LOG_SIZE = 15, LOG_TEXT_LINES = 2, LOG_LINE = 14;
 function logText(e, w, max) {
   c.font = `11.5px ${FONT.body}`; const lines = e.text ? wrap(e.text, w) : [];
   if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].replace(/\s*\S*$/, "") + "…"; }
@@ -478,7 +480,7 @@ function drawLog(st, t) {
 function lastReachedChapter(t) { let r = null; for (const ch of CHAPTERS) if (ch.seg.start <= t) r = ch; return r; }
 function drawStrip(st, t) {
   const g = GEO, rev = atRest ? N - 1 : st.reveal, small = g.small, T = atRest ? TOTAL : t;
-  c.fillStyle = "rgba(16,14,27,0.55)"; c.fillRect(0, g.st.y - 4, W, g.st.h + 4);
+  c.fillStyle = "rgba(16,14,27,0.55)"; c.fillRect(0, g.st.y - 4, g.st.x + g.st.w + 6, g.st.h + 4);
   for (const ch of CHAPTERS) {
     const x = g.x(ch.i) - g.colW / 2, seg = ch.seg, reached = T >= seg.start, active = !atRest && t >= seg.start && t < seg.start + seg.ticks, rr = small ? 6 : 7;
     c.lineWidth = 1;
