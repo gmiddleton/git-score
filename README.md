@@ -69,7 +69,7 @@ git-score --from 2025-01-01 --until 2025-12-31
 | `--length SECONDS` | fit the whole film to this many seconds |
 | `--compact` | shorter opening, chapter cards and finale, for short histories |
 | `--json FILE` | also write the score's data as JSON |
-| `--chromium PATH` | a Chromium to use for `--video` |
+| `--chromium PATH` | a Chromium to use for `--video` (or set `GIT_SCORE_CHROMIUM`) |
 
 Clone with full history: a shallow clone (`--depth`) is missing its early commits, and
 git-score warns when it sees one (`git fetch --unshallow` fixes it).

@@ -23,7 +23,9 @@ export async function loadPlaywright() {
 
 async function openPlayer(html, { chromium: exe, width, height, scale, band }) {
   const playwright = await loadPlaywright();
-  const browser = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
+  // --chromium, or GIT_SCORE_CHROMIUM, points at a Chromium already installed; otherwise Playwright's own
+  const path = exe || process.env.GIT_SCORE_CHROMIUM;
+  const browser = await playwright.chromium.launch(path ? { executablePath: path } : {});
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
