@@ -5,6 +5,8 @@ on:
   pull_request:
   push:
     branches: [master]
+  # a "Run workflow" button on the Actions tab
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
