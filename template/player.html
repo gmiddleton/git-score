@@ -162,7 +162,7 @@ const CHAPTERS = D.chapters.map((c, k) => ({ ...c, n: k + 1 }));
 const INTRO = { n: 0, title: D.meta.title, kicker: "Every commit, from the very first", focus: [], i: -1,
   body: nf.format(TOTAL_COMMITS) + " commits and " + nf.format(TOTAL_PRS) + " merged pull requests across " + LANES.length + (LANES.length === 1 ? " repository." : " repositories.") };
 const OUTRO = { n: CHAPTERS.length + 1, title: "Today", kicker: fmt(N - 1), focus: [], i: N - 1,
-  body: nf.format(TOTAL_COMMITS) + " commits. " + nf.format(TOTAL_PRS) + " pull requests merged. " + CHAPTERS.length + " chapters." };
+  body: nf.format(TOTAL_COMMITS) + " commits. " + nf.format(TOTAL_PRS) + (TOTAL_PRS === 1 ? " pull request merged. " : " pull requests merged. ") + CHAPTERS.length + (CHAPTERS.length === 1 ? " chapter." : " chapters.") };
 const EVENTS = D.events.map(e => ({ ...e }));
 const NODES = [{ id: "core", label: D.meta.title, parent: null, group: "core", born: 0, died: null }, ...D.nodes];
 const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));

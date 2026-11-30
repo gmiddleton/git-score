@@ -1,2 +1,128 @@
 # git-score
-Turn git history into an animated film with music: commits as drums, merges as notes, big moves as chapters. Works offline.
+
+Turn git history into an animated film with music.
+
+git-score reads one or more git repositories and writes a single HTML file that plays the
+whole history back:
+
+- **A mind map** of the code grows as the film plays. Every commit is a spark that flies from
+  the score to the part of the code it changed, and that node bounces when it lands. Things
+  that are replaced (an old hosting provider, a retired module) are struck through and drift
+  away.
+- **The score** along the bottom shows one waveform of every commit, the merged pull
+  requests, events as they happen, and eras (who built it, where it ran).
+- **Chapters** stop the film for the big moves: the band drops out, a card tells the story,
+  and a drum fill brings it back in.
+- **The music is made from the commits.** Every commit is a drum hit, and the drum tells you
+  which part of the code changed. Every merged pull request is two notes sliding into one.
+  A band plays underneath, either pads and picked guitar or a rock-and-roll shuffle, and
+  busy weeks play louder.
+
+Everything runs on your machine. git is read locally, nothing is uploaded, and the HTML file
+makes no requests of its own, so it opens offline. With `--video`, it also renders an MP4
+to share.
+
+## Install
+
+Requires Node 20 or later, and git.
+
+```sh
+git clone https://github.com/gmiddleton/git-score && cd git-score
+npm install
+npm link            # puts `git-score` on your PATH (optional)
+```
+
+For `--video` you also need ffmpeg, and Playwright with a Chromium:
+
+```sh
+npm install playwright && npx playwright install chromium   # or a global install
+# ffmpeg: brew install ffmpeg / apt install ffmpeg / winget install ffmpeg
+```
+
+## Use
+
+```sh
+git-score                                   # the repository you are in -> score.html
+git-score ../shop ../infra -o shop.html     # several repositories in one film
+git-score -c score.yaml                     # the story from a config file
+git-score -c score.yaml --video shop.mp4    # and an MP4 to share (1920x1080, 30 fps)
+git-score --from 2025-01-01 --until 2025-12-31
+```
+
+| Option | |
+| --- | --- |
+| `-c, --config FILE` | a YAML or JSON config with the story (see below) |
+| `-o, --out FILE` | the HTML to write (default `score.html`) |
+| `--video FILE` | also render an MP4 |
+| `--band NAME` | the video's band: `original` (default) or `rock` |
+| `--fps N` | video frames per second (default 30) |
+| `--from DATE`, `--until DATE` | trim the history (YYYY-MM-DD) |
+| `--title TEXT` | the film's title |
+| `--json FILE` | also write the score's data as JSON |
+| `--chromium PATH` | a Chromium to use for `--video` |
+
+Clone with full history: a shallow clone (`--depth`) is missing its early commits, and
+git-score warns when it sees one (`git fetch --unshallow` fixes it).
+
+In the HTML player you can pick the band, set the volume of the music and of the commit
+sounds separately, skip chapters, jump to any chapter from the list below the film, and play
+an audio file of your own underneath. A short track loops under the film, or the film can
+stretch to fit it. The file never leaves your browser.
+
+## The story: a config file
+
+With no config, git-score works it out from the history:
+
+- **Topics** come from each commit's conventional-commit scope (`feat(cart): ...` goes to
+  *cart*), or else the top-level folder it touched most. Each repository keeps its ten
+  busiest topics.
+- **Drums** go to the busiest folders, one voice each.
+- **Events** are added for each repository's first commit, release tags (`v1.0`, `v2.0.0`),
+  the first merged pull request, the busiest day and round-number commits.
+- **Chapters** open for each new repository and each release.
+
+A config tells the rest of the story: what the parts of your system are called, how commits
+map to them, and what happened when. [examples/acme.score.yaml](examples/acme.score.yaml) is
+a complete, commented example for a made-up shop. The keys are:
+
+| Key | What it does |
+| --- | --- |
+| `title`, `lede` | the film's title and the line under it |
+| `repos` | repositories (path, short name, colour), if none are named on the command line |
+| `authors` | groups of authors drawn in their own colour, such as an AI builder or a contractor |
+| `groups` | the branches of the mind map |
+| `nodes` | the topics: a regex on the message (`match`), on file paths (`paths`), optionally limited to a `repo` and a `from`/`until` window, with extra `rules`, and `born`/`died` dates |
+| `links` | dashed lines between related nodes |
+| `drums` | pin a drum to a repository or a path |
+| `kinds` | event kinds and their colours |
+| `events` | things that happened: date, kind, title, text and the node they belong to |
+| `chapters` | the big moves that stop the film: date, title, body and the nodes to zoom in on |
+| `eras` | bands under the score, such as "hosted on" or "built by" |
+| `autoTopics`, `autoEvents` | switch off the automatic topics, or any kind of automatic event |
+| `from`, `until`, `highlightLabel` | trim the history; the label for nodes marked `highlight` |
+
+A commit goes to the first rule that fits, tried in three passes: its message, then the names
+of the pages and functions it touched (so a terse "Changes" commit to `CartPage.tsx` still
+lands on *cart*), then the folders it touched. Put specific rules before broad ones.
+
+How each count is made:
+
+- every non-merge commit on every branch, counted once (a cherry-picked copy has the same
+  author, date and message, so it is not counted twice), on its author date;
+- a pull request on the first day it was merged, from GitHub's merge commits
+  (`Merge pull request #12`) or a squash merge's `(#12)`;
+- quiet days pass in a quarter of a second, and the busiest take about a second.
+
+## Develop
+
+```sh
+npm test       # unit tests, the CLI end to end, and --video when Playwright and ffmpeg are present
+```
+
+- `src/ingest.js`: reads git.
+- `src/classify.js`: topics and drums.
+- `src/build-data.js`: the per-day score and the automatic events.
+- `src/render-html.js`: fills `template/player.html`, which holds the drawing and the sound.
+- `src/video.js`: drives that player in headless Chromium, on a virtual clock, for `--video`.
+
+Tests build throwaway repositories with made-up history; keep any example data invented.

@@ -1,0 +1,84 @@
+# An example score for a made-up company: Acme, an online shop with two repositories.
+# Everything here is invented. Copy it, point it at your own repositories, and tell
+# your story. Every key is optional; with no config at all, git-score still builds a
+# film from your commits' scopes and folders.
+#
+#   git-score ../acme-shop ../acme-infra -c examples/acme.score.yaml -o acme.html
+
+title: The Acme Score
+# the line under the title; leave it out for the default
+lede: How a two-person shop became an online store, one commit at a time.
+# the label for nodes marked highlight: true (drawn with a ring)
+highlightLabel: Cloud
+
+# Repositories named on the command line replace these. Paths are relative to this file.
+repos:
+  - { path: ../../acme-shop, short: shop, color: "#ff8a5c" }
+  - { path: ../../acme-infra, short: infra, color: "#3fc4cc" }
+
+# Commits by these authors are drawn in their own colour (regex on name or email).
+# Anything named like a bot ("[bot]", dependabot, renovate) counts as a bot anyway.
+authors:
+  - { match: "contractor@acme\\.example", label: Contractor, color: "#e353d4" }
+
+# Unmatched commits become automatic topics (their scope or top-level folder).
+# Set this to false to send them to their repository instead.
+autoTopics: true
+
+# Events git-score finds by itself. All are on unless switched off here.
+autoEvents: { repos: true, releases: true, milestones: true, busiest: true, firstPr: true }
+
+# Event kinds and their colours. These are the defaults; add your own or relabel them.
+kinds:
+  cloud: { label: CLOUD, color: "#5f95ff" }
+
+# Which drum a commit plays. Unpinned commits share the remaining voices by folder.
+# Voices: hat, snare, kick, clap, shaker, tom, ride, cowbell, tamb.
+drums:
+  - { voice: kick, repo: acme-shop, paths: '^db/', label: the database }
+  - { voice: tom, repo: acme-infra, label: infrastructure }
+
+# Branches of the mind map.
+groups:
+  - { id: store, label: The store, color: "#e8dcc0" }
+  - { id: payments, label: Payments, color: "#a6e39a" }
+  - { id: hosting, label: Hosting, color: "#9fd3ff" }
+
+# Nodes, in the order their rules are tried. A commit goes to the first rule that
+# fits: first by its message, then by the names of the files it touched, then by
+# its folders. "from" and "until" limit a rule to a stretch of time; "rules" adds
+# more rules to the same node; "born" and "died" say when it appears and leaves.
+nodes:
+  - { id: cart, label: Cart, group: store, match: 'cart|basket' }
+  - { id: search, label: Search, group: store, match: 'search|filter' }
+  - { id: checkout, label: Checkout, group: payments, match: 'checkout' }
+  # payments moved from one provider to another on 1 March
+  - { id: oldpay, label: OldPay, group: payments, died: 2026-03-01, until: 2026-03-01, match: 'payment|refund' }
+  - { id: newpay, label: NewPay, group: payments, born: 2026-03-01, from: 2026-03-01, match: 'payment|refund' }
+  - { id: servers, label: Rented servers, group: hosting, died: 2026-04-15, until: 2026-04-15, match: 'server|deploy', rules: [{ repo: acme-infra, paths: '^servers/', until: 2026-04-15 }] }
+  - { id: cloud, label: Cloud hosting, group: hosting, highlight: true, born: 2026-04-15, from: 2026-04-15, match: 'cloud|deploy|cluster' }
+
+# Dashed lines between related nodes.
+links:
+  - [checkout, newpay]
+
+# Bands under the score: who built it, where it ran, and so on.
+eras:
+  - label: Hosted on
+    bands:
+      - { from: 2026-01-01, to: 2026-04-15, text: Rented servers, color: "#e9e9f2" }
+      - { from: 2026-04-15, text: The cloud, color: "#5f95ff" }
+
+# Chapters stop the film for a card, then the band comes back in.
+chapters:
+  - { date: 2026-03-01, title: A new way to pay, focus: [newpay, oldpay],
+      body: "Checkout moves to NewPay, and OldPay is switched off the same day." }
+  - { date: 2026-04-15, title: Into the cloud, focus: [cloud, servers],
+      body: "The rented servers go, and the shop runs in the cloud from today." }
+
+# Events pop up above the score. Kinds: milestone, release, build, feature,
+# security, cloud, leave, or any you add under "kinds".
+events:
+  - { date: 2026-02-10, kind: feature, node: search, title: Search goes live, text: "Customers can search the whole catalogue." }
+  - { date: 2026-03-20, kind: security, node: checkout, title: Two-factor for staff, text: "Staff sign in with a second factor." }
+  - { date: 2026-04-16, kind: leave, node: servers, title: Servers returned, text: "The last rented server is handed back." }

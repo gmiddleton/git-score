@@ -5,6 +5,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 const SR = 44100, CHUNK = 30, TAIL = 12;
 
@@ -12,9 +13,15 @@ export function checkVideoTools() {
   try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { throw new Error("ffmpeg is not installed or not on PATH; it is needed for --video."); }
 }
 
+// A project install first; then a global one, which only require() finds (NODE_PATH).
+export async function loadPlaywright() {
+  try { return await import("playwright"); } catch {}
+  try { return createRequire(import.meta.url)("playwright"); } catch {}
+  throw new Error("Playwright is needed for --video: npm install playwright && npx playwright install chromium");
+}
+
 async function openPlayer(html, { chromium: exe, width, height, scale, band }) {
-  let playwright;
-  try { playwright = await import("playwright"); } catch { throw new Error("Playwright is needed for --video: npm install playwright && npx playwright install chromium"); }
+  const playwright = await loadPlaywright();
   const browser = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const errors = [];
