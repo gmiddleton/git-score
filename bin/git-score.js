@@ -22,6 +22,8 @@ Usage: git-score [repo ...] [options]
       --from DATE      leave out commits before YYYY-MM-DD
       --until DATE     leave out commits after YYYY-MM-DD
       --title TEXT     the film's title
+      --length SECONDS fit the whole film to this many seconds
+      --compact        shorter opening, chapter cards and finale (for short histories)
       --json FILE      also write the score's data as JSON
       --chromium PATH  a Chromium to use for --video
   -h, --help           this help
@@ -49,12 +51,13 @@ async function main() {
   try {
     parsed = parseArgs({ allowPositionals: true, options: {
       config: { type: "string", short: "c" }, out: { type: "string", short: "o", default: "score.html" }, video: { type: "string" }, band: { type: "string", default: "original" },
-      fps: { type: "string", default: "30" }, from: { type: "string" }, until: { type: "string" }, title: { type: "string" }, json: { type: "string" }, chromium: { type: "string" },
+      fps: { type: "string", default: "30" }, from: { type: "string" }, until: { type: "string" }, title: { type: "string" }, length: { type: "string" }, compact: { type: "boolean" }, json: { type: "string" }, chromium: { type: "string" },
       help: { type: "boolean", short: "h" } } });
   } catch (e) { fail(e.message + "\n\n" + HELP); }
   const { values: o, positionals } = parsed;
   if (o.help) { process.stdout.write(HELP + "\n"); return; }
   for (const d of [o.from, o.until]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) fail(`dates are YYYY-MM-DD, not "${d}"`);
+  if (o.length && !(+o.length >= 5)) fail(`--length is a number of seconds, 5 or more, not "${o.length}"`);
   if (!["original", "rock"].includes(o.band)) fail(`--band is original or rock, not "${o.band}"`);
 
   const { config, base } = loadConfig(o.config);
@@ -64,7 +67,7 @@ async function main() {
     try { if (isShallow(r.path)) process.stderr.write(`git-score: ${r.path} is a shallow clone, so its early history is missing (git fetch --unshallow fixes that)\n`); }
     catch { fail(`${r.path} is not a git repository`); }
   }
-  const score = buildScore(repos, config, { from: o.from, until: o.until });
+  const score = buildScore(repos, config, { from: o.from, until: o.until, length: o.length, compact: o.compact });
   const html = renderHtml(score);
   writeFileSync(o.out, html);
   process.stdout.write(`Wrote ${o.out}: ${score.totals.commits.toLocaleString("en-GB")} commits, ${score.totals.prs.toLocaleString("en-GB")} pull requests, ${score.chapters.length} chapters, ${score.events.length} events over ${score.meta.days} days.\n`);
