@@ -417,37 +417,52 @@ function drawMindMap(st, t, now) {
     c.fillText("SIZE = COMMITS SO FAR" + (D.meta.highlightLabel ? "   ◯ " + D.meta.highlightLabel.toUpperCase() : "") + "   STRUCK THROUGH: LEFT BEHIND", g.mm.x + 4, g.mm.y + g.mm.h - 2); }
   c.restore();
 }
-// The latest ten events, newest on top. A new one slides in, the rest move down, and the
-// eleventh drops off the bottom, so each stays readable for ten events' worth of time.
-const LOG_SIZE = 10;
+// The latest ten events, newest on top, the newest opened up to show its description.
+// A new one slides in, the rest move down (the one it replaces closes to a single line),
+// and the eleventh drops off the bottom, so each stays readable for ten events' worth of time.
+const LOG_SIZE = 10, LOG_TEXT_LINES = 2, LOG_LINE = 15;
+function logText(e, w) { c.font = `12px ${FONT.body}`; const lines = e.text ? wrap(e.text, w) : []; if (lines.length > LOG_TEXT_LINES) { lines.length = LOG_TEXT_LINES; lines[LOG_TEXT_LINES - 1] = lines[LOG_TEXT_LINES - 1].replace(/\s*\S*$/, "") + "…"; } return lines; }
 function drawLog(st, t) {
   const L = GEO.log; if (!L) return;
   const T = atRest ? TOTAL : t;
   let k = 0; while (k < EVENTS.length && EVENTS[k].t <= T) k++;
   const rows = EVENTS.slice(Math.max(0, k - LOG_SIZE - 1), k).reverse();
-  const head = 20, rowH = Math.min(26, (L.h - head) / LOG_SIZE), top = L.y + head;
+  const head = 20, extra = LOG_TEXT_LINES * LOG_LINE + 4, rowH = Math.min(26, (L.h - head - extra) / LOG_SIZE), top = L.y + head, textW = L.w - 22;
   const ag = rows[0] && !atRest ? T - rows[0].t : 99, p = reduceMotion ? 1 : ease(clamp(ag / 4));
-  c.fillStyle = "rgba(23,20,42,0.6)"; c.fillRect(L.x, L.y, L.w, head + rowH * LOG_SIZE + 4);
+  // a row's height: open (title and description) for the newest, a single line for the rest
+  const openH = e => rowH + (logText(e, textW).length ? logText(e, textW).length * LOG_LINE + 4 : 0);
+  const newH = rows[0] ? openH(rows[0]) : rowH, oldH = rows[1] ? openH(rows[1]) : rowH;
+  // where row i sits before the newest arrives (old) and after (new); it moves between them
+  const oldY = i => i === 0 ? top - newH : i === 1 ? top : top + oldH + (i - 2) * rowH;
+  const newY = i => i === 0 ? top : top + newH + (i - 1) * rowH;
+  c.fillStyle = "rgba(23,20,42,0.6)"; c.fillRect(L.x, L.y, L.w, head + rowH * LOG_SIZE + extra + 4);
   c.font = `600 10px ${FONT.mono}`; c.fillStyle = COL.muted; c.textAlign = "left"; c.textBaseline = "middle";
   c.fillText("LATEST EVENTS", L.x + 10, L.y + head / 2 + 1);
   if (!rows.length) { c.font = `12px ${FONT.body}`; c.fillText("Events appear here as they happen.", L.x + 10, top + rowH / 2); return; }
-  c.save(); c.beginPath(); c.rect(L.x, top, L.w, rowH * LOG_SIZE); c.clip();
+  c.save(); c.beginPath(); c.rect(L.x, top, L.w, rowH * LOG_SIZE + extra); c.clip();
   rows.forEach((e, i) => {
     if (i > LOG_SIZE || (i === LOG_SIZE && p >= 1)) return;
     const kd = KIND[e.kind] || { label: e.kind.toUpperCase(), color: COL.fg };
-    // each row's top edge: the newest comes down from above the panel, the others move down one place
-    const y = top + (i - 1 + p) * rowH, a = i === 0 ? p : i === LOG_SIZE ? 1 - p : 1;
+    const y = oldY(i) + (newY(i) - oldY(i)) * p, a = i === 0 ? p : i === LOG_SIZE ? 1 - p : 1;
+    // how open this row is: the newest opens as it arrives, the one before closes
+    const open = i === 0 ? 1 : i === 1 ? 1 - p : 0, h = rowH + (openH(e) - rowH) * open;
     c.globalAlpha = a;
-    if (i === 0 && ag < 40) { c.fillStyle = kd.color; c.globalAlpha = a * 0.16 * (1 - ag / 40); c.fillRect(L.x, y, L.w, rowH); c.globalAlpha = a; }
+    if (i === 0 && ag < 40) { c.fillStyle = kd.color; c.globalAlpha = a * 0.16 * (1 - ag / 40); c.fillRect(L.x, y, L.w, h); c.globalAlpha = a; }
     const yy = y + rowH / 2;
-    c.fillStyle = kd.color; c.fillRect(L.x + 4, yy - rowH / 2 + 3, 3, rowH - 6);
+    c.fillStyle = kd.color; c.fillRect(L.x + 4, y + 3, 3, h - 6);
     c.font = `600 9px ${FONT.mono}`; c.fillStyle = kd.color; c.textAlign = "left"; c.fillText(kd.label, L.x + 13, yy - 5);
     c.font = `9.5px ${FONT.mono}`; c.fillStyle = COL.muted; c.textAlign = "right"; c.fillText(fmtShort(e.i), L.x + L.w - 8, yy - 5);
     c.font = `600 12.5px ${FONT.body}`; c.fillStyle = COL.fg; c.textAlign = "left";
-    let title = e.title; const maxW = L.w - 22;
-    while (c.measureText(title).width > maxW && title.length > 4) title = title.slice(0, -2);
+    let title = e.title;
+    while (c.measureText(title).width > textW && title.length > 4) title = title.slice(0, -2);
     if (title !== e.title) title = title.replace(/\s*\S?$/, "") + "…";
     c.fillText(title, L.x + 13, yy + 6);
+    if (open > 0) {
+      c.save(); c.beginPath(); c.rect(L.x, y, L.w, h); c.clip();
+      c.globalAlpha = a * open; c.font = `12px ${FONT.body}`; c.fillStyle = "#d6d0ea";
+      logText(e, textW).forEach((ln, j) => c.fillText(ln, L.x + 13, y + rowH + 6 + j * LOG_LINE));
+      c.restore(); c.globalAlpha = a;
+    }
   });
   c.restore(); c.globalAlpha = 1;
 }
