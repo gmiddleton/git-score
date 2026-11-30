@@ -182,14 +182,13 @@ const rockKey = n => n === 0 ? 40 : n >= lastN ? 47 : ROCK_SEQ[(n - 1) % ROCK_SE
 const TWELVE_BAR = [0, 0, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7];
 
 // ---------------- the film's clock ----------------
-const DEFAULT_TICK = 60 / 112 / 4;
-let TICK = DEFAULT_TICK;
-const CH_TICKS = 64;
+// compact: a shorter opening, shorter chapter cards and a shorter finale, for short histories
+const COMPACT = !!D.meta.compact, INTRO_TICKS = COMPACT ? 24 : 64, CH_TICKS = COMPACT ? 32 : 64, OUTRO_TICKS = COMPACT ? 48 : 128;
 const ticksFor = c => c === 0 ? 2 : c < 5 ? 3 : c < 15 ? 5 : c < 40 ? 6 : 8;
 const SEG = []; let TT = 0;
 const pushSeg = s => { s.start = TT; TT += s.ticks; SEG.push(s); };
 const padToBar = () => { const p = (16 - TT % 16) % 16; if (p && SEG.length) { SEG[SEG.length - 1].ticks += p; TT += p; } };
-pushSeg({ type: "chapter", ch: INTRO, day: -1, ticks: 64 });
+pushSeg({ type: "chapter", ch: INTRO, day: -1, ticks: INTRO_TICKS });
 const dayStart = new Array(N), daySeg = new Array(N), chapterAtDay = {};
 for (let i = 0; i < N; i++) {
   const ch = CHAPTERS.find(c => c.i === i);
@@ -197,8 +196,11 @@ for (let i = 0; i < N; i++) {
   pushSeg({ type: "day", day: i, ticks: ticksFor(dayTotal[i]) }); daySeg[i] = SEG[SEG.length - 1]; dayStart[i] = daySeg[i].start;
 }
 padToBar();
-pushSeg({ type: "chapter", ch: OUTRO, day: N, ticks: 128, outro: true });
+pushSeg({ type: "chapter", ch: OUTRO, day: N, ticks: OUTRO_TICKS, outro: true });
 const TOTAL = TT;
+// the normal pace is 112 beats a minute; a length in seconds stretches or squeezes the whole film to fit
+const DEFAULT_TICK = D.meta.length ? D.meta.length / TOTAL : 60 / 112 / 4;
+let TICK = DEFAULT_TICK;
 const segAt = new Int32Array(TOTAL);
 SEG.forEach((s, k) => { for (let t = s.start; t < s.start + s.ticks; t++) segAt[t] = k; });
 const chSegs = SEG.filter(s => s.type === "chapter");
@@ -458,7 +460,8 @@ function drawStrip(st, t) {
   });
   c.font = `${small ? 9 : 10}px ${FONT.mono}`; c.textBaseline = "top"; c.textAlign = "left";
   const months = N > 900 ? 6 : N > 450 ? 2 : 1;
-  for (let i = 0; i < N; i++) { const d = dateOf(i); if (d.getUTCDate() !== 1 || d.getUTCMonth() % months) continue; const x = g.x(i) - g.colW / 2;
+  // label each month where it starts, and the first month where the history starts
+  for (let i = 0; i < N; i++) { const d = dateOf(i); if ((d.getUTCDate() !== 1 || d.getUTCMonth() % months) && !(i === 0 && d.getUTCDate() < 20)) continue; const x = g.x(i) - g.colW / 2;
     c.strokeStyle = "rgba(255,255,255,0.05)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x, g.waveTop); c.lineTo(x, g.prY + 6); c.stroke();
     const m = d.getUTCMonth(); if (small && (m / months) % 2) continue; c.fillStyle = COL.muted; c.fillText(MON[m] + (m === 0 ? " ’" + String(d.getUTCFullYear()).slice(2) : ""), x + 3, g.st.y + g.st.h - g.axis + 4); }
   const half = (g.waveBot - g.waveTop) / 2 - 1, mid = g.waveMid, bw = Math.max(1, g.colW * 0.72);

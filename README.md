@@ -2,6 +2,13 @@
 
 Turn git history into an animated film with music.
 
+![A 30-second git-score film of a made-up shop's history](docs/demo.gif)
+
+*Thirty seconds of an invented history: a made-up online shop, two repositories, five
+weeks. [Watch it with sound (docs/demo.mp4)](docs/demo.mp4). It is built from
+[examples/acme.score.yaml](examples/acme.score.yaml) by `npm run demo`, which makes up
+the commits as well; none of them are real.*
+
 git-score reads one or more git repositories and writes a single HTML file that plays the
 whole history back:
 
@@ -59,6 +66,8 @@ git-score --from 2025-01-01 --until 2025-12-31
 | `--fps N` | video frames per second (default 30) |
 | `--from DATE`, `--until DATE` | trim the history (YYYY-MM-DD) |
 | `--title TEXT` | the film's title |
+| `--length SECONDS` | fit the whole film to this many seconds |
+| `--compact` | shorter opening, chapter cards and finale, for short histories |
 | `--json FILE` | also write the score's data as JSON |
 | `--chromium PATH` | a Chromium to use for `--video` |
 
@@ -119,6 +128,9 @@ How each count is made:
 ```sh
 npm test       # unit tests, the CLI end to end, and --video when Chromium and ffmpeg are present
 ```
+
+`npm run demo` rebuilds `docs/demo.mp4` and `docs/demo.gif` from an invented history
+(`scripts/demo.js`). Run it after a change to how the film looks or sounds.
 
 GitHub Actions runs the same tests on every pull request and every push to `master`
 (`.github/workflows/test.yml`), with ffmpeg and Chromium installed and `REQUIRE_VIDEO` set,

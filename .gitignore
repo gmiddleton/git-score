@@ -3,3 +3,4 @@ node_modules/
 *.wav
 score.html
 .score-cache/
+!docs/demo.mp4

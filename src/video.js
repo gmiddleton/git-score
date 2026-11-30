@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-const SR = 44100, CHUNK = 30, TAIL = 12;
+// HOLD: seconds the finished map stays on screen after the finale
+const SR = 44100, CHUNK = 30, TAIL = 12, HOLD = 3;
 
 export function checkVideoTools() {
   try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { throw new Error("ffmpeg is not installed or not on PATH; it is needed for --video."); }
@@ -41,7 +42,7 @@ function wavHeader(bytes) {
 }
 
 export async function renderAudio(page, file, log = () => {}) {
-  const total = (await page.evaluate(() => window.__gitScore.duration())) + 7;
+  const total = (await page.evaluate(() => window.__gitScore.duration())) + HOLD;
   const n = Math.ceil(total * SR), L = new Float32Array(n), R = new Float32Array(n);
   for (let s = 0; s < total; s += CHUNK) {
     const b64 = await page.evaluate(([s, len, sr]) => window.__gitScore.renderAudio(s, len, sr), [s, CHUNK + TAIL, SR]);
@@ -58,12 +59,12 @@ export async function renderAudio(page, file, log = () => {}) {
 export async function renderFrames(page, file, { fps, width, height }, log = () => {}) {
   await page.evaluate(([w, h]) => window.__gitScore.setup(w, h), [width, height]);
   await page.evaluate(() => window.__gitScore.prepareKicks());
-  const len = await page.evaluate(() => window.__gitScore.duration()), frames = Math.ceil((len + 4) * fps);
+  const len = await page.evaluate(() => window.__gitScore.duration()), frames = Math.ceil((len + HOLD) * fps);
   const ff = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "mjpeg", "-i", "-",
     "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-pix_fmt", "yuv420p", "-r", String(fps), file], { stdio: ["pipe", "inherit", "inherit"] });
   const done = new Promise((ok, fail) => ff.on("close", code => code === 0 ? ok() : fail(new Error("ffmpeg could not encode the frames (exit " + code + ")"))));
   for (let f = 0; f < frames; f++) {
-    const sec = f / fps, url = await page.evaluate(([s, r]) => window.__gitScore.renderFrame(s, r), [sec, sec > len + 0.5]);
+    const sec = f / fps, url = await page.evaluate(([s, r]) => window.__gitScore.renderFrame(s, r), [sec, sec > len + 0.3]);
     if (!ff.stdin.write(Buffer.from(url.slice(url.indexOf(",") + 1), "base64"))) await new Promise(r => ff.stdin.once("drain", r));
     if (f % (fps * 30) === 0) log(`  frames ${Math.round(f / frames * 100)}%`);
   }

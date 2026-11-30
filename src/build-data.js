@@ -114,7 +114,8 @@ export function scoreFromHistory({ repos, commits, merges = [], tags = [] }, con
   const authorColors = Object.fromEntries(authors.map(a => [a.label, a.color]));
 
   return {
-    meta: { title: config.title || "The Score", lede: config.lede || "", start, end, days: N, highlightLabel: config.highlightLabel || "", generated: new Date().toISOString().slice(0, 10) },
+    meta: { title: config.title || "The Score", lede: config.lede || "", start, end, days: N, highlightLabel: config.highlightLabel || "",
+      length: +(opts.length || config.length) || null, compact: !!(opts.compact ?? config.compact), generated: new Date().toISOString().slice(0, 10) },
     repos: repoData, partLabels, authorColors, areas, topics, drumLegend, nodes, links: config.links || [], kinds, events, chapters, eras,
     totals: { commits: commits.length, prs: merges.filter(m => { const i = I(m.date); return i >= 0 && i < N; }).length }
   };

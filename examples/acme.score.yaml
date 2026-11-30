@@ -4,6 +4,8 @@
 # film from your commits' scopes and folders.
 #
 #   git-score ../acme-shop ../acme-infra -c examples/acme.score.yaml -o acme.html
+#
+# `npm run demo` builds a made-up history to match and renders the README's video from it.
 
 title: The Acme Score
 # the line under the title; leave it out for the default
@@ -52,11 +54,11 @@ nodes:
   - { id: cart, label: Cart, group: store, match: 'cart|basket' }
   - { id: search, label: Search, group: store, match: 'search|filter' }
   - { id: checkout, label: Checkout, group: payments, match: 'checkout' }
-  # payments moved from one provider to another on 1 March
-  - { id: oldpay, label: OldPay, group: payments, died: 2026-03-01, until: 2026-03-01, match: 'payment|refund' }
-  - { id: newpay, label: NewPay, group: payments, born: 2026-03-01, from: 2026-03-01, match: 'payment|refund' }
-  - { id: servers, label: Rented servers, group: hosting, died: 2026-04-15, until: 2026-04-15, match: 'server|deploy', rules: [{ repo: acme-infra, paths: '^servers/', until: 2026-04-15 }] }
-  - { id: cloud, label: Cloud hosting, group: hosting, highlight: true, born: 2026-04-15, from: 2026-04-15, match: 'cloud|deploy|cluster' }
+  # payments moved from one provider to another on 13 March
+  - { id: oldpay, label: OldPay, group: payments, died: 2026-03-13, until: 2026-03-13, match: 'payment|refund' }
+  - { id: newpay, label: NewPay, group: payments, born: 2026-03-13, from: 2026-03-13, match: 'payment|refund' }
+  - { id: servers, label: Rented servers, group: hosting, died: 2026-03-27, until: 2026-03-27, match: 'server|deploy', rules: [{ repo: acme-infra, paths: '^servers/', until: 2026-03-27 }] }
+  - { id: cloud, label: Cloud hosting, group: hosting, highlight: true, born: 2026-03-27, from: 2026-03-27, match: 'cloud|deploy|cluster' }
 
 # Dashed lines between related nodes.
 links:
@@ -66,19 +68,19 @@ links:
 eras:
   - label: Hosted on
     bands:
-      - { from: 2026-01-01, to: 2026-04-15, text: Rented servers, color: "#e9e9f2" }
-      - { from: 2026-04-15, text: The cloud, color: "#5f95ff" }
+      - { from: 2026-03-02, to: 2026-03-27, text: Rented servers, color: "#e9e9f2" }
+      - { from: 2026-03-27, text: The cloud, color: "#5f95ff" }
 
 # Chapters stop the film for a card, then the band comes back in.
 chapters:
-  - { date: 2026-03-01, title: A new way to pay, focus: [newpay, oldpay],
+  - { date: 2026-03-13, title: A new way to pay, focus: [newpay, oldpay],
       body: "Checkout moves to NewPay, and OldPay is switched off the same day." }
-  - { date: 2026-04-15, title: Into the cloud, focus: [cloud, servers],
+  - { date: 2026-03-27, title: Into the cloud, focus: [cloud, servers],
       body: "The rented servers go, and the shop runs in the cloud from today." }
 
 # Events pop up above the score. Kinds: milestone, release, build, feature,
 # security, cloud, leave, or any you add under "kinds".
 events:
-  - { date: 2026-02-10, kind: feature, node: search, title: Search goes live, text: "Customers can search the whole catalogue." }
+  - { date: 2026-03-09, kind: feature, node: search, title: Search goes live, text: "Customers can search the whole catalogue." }
   - { date: 2026-03-20, kind: security, node: checkout, title: Two-factor for staff, text: "Staff sign in with a second factor." }
-  - { date: 2026-04-16, kind: leave, node: servers, title: Servers returned, text: "The last rented server is handed back." }
+  - { date: 2026-03-28, kind: leave, node: servers, title: Servers returned, text: "The last rented server is handed back." }
