@@ -22,7 +22,7 @@
     "demo": "node scripts/demo.js"
   },
   "dependencies": {
-    "yaml": "2.6.1"
+    "yaml": "2.9.1"
   },
   "peerDependencies": {
     "playwright": ">=1.40"
@@ -35,6 +35,6 @@
   "license": "UNLICENSED",
   "private": true,
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.65.1"
   }
 }
