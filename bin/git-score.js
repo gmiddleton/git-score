@@ -15,8 +15,9 @@ Usage: git-score [repo ...] [options]
 
   repo                 one or more git repositories (default: the config's repos, else .)
   -c, --config FILE    a score.yaml with the story: topics, events, chapters, eras
-  -o, --out FILE       the HTML to write (default: score.html)
-      --video FILE     also render an MP4 (needs Playwright with Chromium, and ffmpeg)
+  -o, --out FILE       the HTML to write (default: score.html, unless --video is given alone)
+      --video FILE     render an MP4 (needs Playwright with Chromium, and ffmpeg);
+                       on its own it writes only the video, add -o for the HTML too
       --band NAME      the video's band: original (default) or rock
       --fps N          video frames per second (default 30)
       --from DATE      leave out commits before YYYY-MM-DD
@@ -50,7 +51,7 @@ async function main() {
   let parsed;
   try {
     parsed = parseArgs({ allowPositionals: true, options: {
-      config: { type: "string", short: "c" }, out: { type: "string", short: "o", default: "score.html" }, video: { type: "string" }, band: { type: "string", default: "original" },
+      config: { type: "string", short: "c" }, out: { type: "string", short: "o" }, video: { type: "string" }, band: { type: "string", default: "original" },
       fps: { type: "string", default: "30" }, from: { type: "string" }, until: { type: "string" }, title: { type: "string" }, length: { type: "string" }, compact: { type: "boolean" }, json: { type: "string" }, chromium: { type: "string" },
       help: { type: "boolean", short: "h" } } });
   } catch (e) { fail(e.message + "\n\n" + HELP); }
@@ -68,9 +69,9 @@ async function main() {
     catch { fail(`${r.path} is not a git repository`); }
   }
   const score = buildScore(repos, config, { from: o.from, until: o.until, length: o.length, compact: o.compact });
-  const html = renderHtml(score);
-  writeFileSync(o.out, html);
-  process.stdout.write(`Wrote ${o.out}: ${score.totals.commits.toLocaleString("en-GB")} commits, ${score.totals.prs.toLocaleString("en-GB")} pull requests, ${score.chapters.length} chapters, ${score.events.length} events over ${score.meta.days} days.\n`);
+  const html = renderHtml(score), htmlOut = o.out ?? (o.video ? null : "score.html");
+  if (htmlOut) writeFileSync(htmlOut, html);
+  process.stdout.write(`${htmlOut ? "Wrote " + htmlOut : "Scored"}: ${score.totals.commits.toLocaleString("en-GB")} commits, ${score.totals.prs.toLocaleString("en-GB")} pull requests, ${score.chapters.length} chapters, ${score.events.length} events over ${score.meta.days} days.\n`);
   if (o.json) writeFileSync(o.json, JSON.stringify(score, null, 1));
   if (o.video) {
     const { renderVideo } = await import("../src/video.js");

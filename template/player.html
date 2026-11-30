@@ -101,6 +101,9 @@ h3 { font-family: var(--display); font-weight: 800; font-size: 26px; margin: 0; 
       <label for="fitTrack" id="fitWrap" hidden><input type="checkbox" id="fitTrack"> Fit the film to the track</label>
       <span class="track-name" id="trackName"></span>
       <button id="trackClear" type="button" hidden>Remove</button>
+      <button id="exportBtn" type="button" hidden>⤓ Export MP4</button>
+      <span class="track-name" id="exportStatus" aria-live="polite"></span>
+      <button id="exportCancel" type="button" hidden>Cancel export</button>
     </div>
   </section>
   <section class="sec"><div class="sec-head"><h3>Chapters</h3><p>Click one to play from there.</p></div><ol class="chapters" id="chapters"></ol></section>
@@ -273,10 +276,12 @@ function renderChapters() {
 }
 renderChapters();
 
+let EXPORT = null;   // an export in progress
 // ---------------- canvas & layout ----------------
 const cv = $("cv"), c = cv.getContext("2d"), box = $("box");
 let W = 0, H = 0, GEO = null;
 function resize() {
+  if (EXPORT) return;
   const r = box.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
   W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   c.setTransform(dpr, 0, 0, dpr, 0, 0); layout();
@@ -607,7 +612,7 @@ function drawCard(st) {
 }
 // ---------------- sound ----------------
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-let ac = null, master, revIn, dly, noiseBuf, FUZZ, live = [], BUS = {}, BAND = "orig";
+let ac = null, master, mix, revIn, dly, noiseBuf, FUZZ, live = [], BUS = {}, BAND = "orig";
 let playing = false, muted = false, t0 = 0, startTick = 0, nextTick = 0, timer = null, userBuf = null, userName = "", VTIME = null;
 const audioTime = () => VTIME ?? (ac ? ac.currentTime : 0);
 const vol = id => +$(id).value / 100;
@@ -615,15 +620,17 @@ function initAudio(ctx) {
   ac = ctx || new (window.AudioContext || window.webkitAudioContext)();
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ac.destination);
   master = ac.createGain(); master.gain.value = muted ? 0 : 0.85; master.connect(comp);
+  // everything meets in mix, before the mute; an export records from here, so it has sound even when muted
+  mix = ac.createGain(); mix.connect(master);
   const len = ac.sampleRate * 2.6, ir = ac.createBuffer(2, len, ac.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.5); }
-  const conv = ac.createConvolver(); conv.buffer = ir; revIn = ac.createGain(); revIn.gain.value = 0.29; revIn.connect(conv); conv.connect(master);
+  const conv = ac.createConvolver(); conv.buffer = ir; revIn = ac.createGain(); revIn.gain.value = 0.29; revIn.connect(conv); conv.connect(mix);
   dly = ac.createDelay(2); setEcho(); const fb = ac.createGain(); fb.gain.value = BAND === "rock" ? 0.18 : 0.3; const dlf = ac.createBiquadFilter(); dlf.type = "lowpass"; dlf.frequency.value = 2700;
-  dly.connect(dlf); dlf.connect(fb); fb.connect(dly); const dOut = ac.createGain(); dOut.gain.value = 0.5; dlf.connect(dOut); dOut.connect(master);
+  dly.connect(dlf); dlf.connect(fb); fb.connect(dly); const dOut = ac.createGain(); dOut.gain.value = 0.5; dlf.connect(dOut); dOut.connect(mix);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   FUZZ = new Float32Array(2048); for (let i = 0; i < 2048; i++) { const x = i / 1024 - 1; FUZZ[i] = Math.tanh(6.5 * x) / Math.tanh(6.5); }
   for (const [name, id] of [["music", "musicVol"], ["data", "dataVol"]]) {
-    const dry = ac.createGain(), rev = ac.createGain(), echo = ac.createGain(); dry.connect(master); rev.connect(revIn); echo.connect(dly);
+    const dry = ac.createGain(), rev = ac.createGain(), echo = ac.createGain(); dry.connect(mix); rev.connect(revIn); echo.connect(dly);
     BUS[name] = { dry, rev, echo }; setBus(name, vol(id));
   }
 }
@@ -864,7 +871,53 @@ chList.addEventListener("click", e => { const b = e.target.closest("button[data-
 document.addEventListener("keydown", e => { if (e.target.closest("input,select")) return;
   if (e.code === "Space" && !e.target.closest("button")) { e.preventDefault(); playBtn.click(); }
   if (e.code === "ArrowRight" && !atRest) { e.preventDefault(); skipBtn.click(); } });
+// ---------------- export ----------------
+// Plays the film from the start and records the canvas and the sound in the browser, then
+// saves the file. It runs in real time, so the tab must stay open and in front.
+const REC_TYPES = ['video/mp4;codecs="avc1.640028,mp4a.40.2"', "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+const REC_TYPE = !VIDEO && window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? REC_TYPES.find(t => MediaRecorder.isTypeSupported(t)) : null;
+const REC_MP4 = !!REC_TYPE && REC_TYPE.startsWith("video/mp4"), EXPORT_HOLD = 3000;
+const exportBtn = $("exportBtn"), exportStatus = $("exportStatus"), exportCancel = $("exportCancel");
+if (REC_TYPE) { exportBtn.hidden = false; exportBtn.textContent = REC_MP4 ? "⤓ Export MP4" : "⤓ Export video (WebM)"; }
+const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "score";
+function setControls(on) { for (const el of [playBtn, skipBtn, scrub, $("bandSel"), $("trackFile"), $("fitTrack"), exportBtn, ...chList.querySelectorAll("button")]) el.disabled = !on; }
+function startExport() {
+  if (!REC_TYPE || EXPORT) return;
+  if (!ac) initAudio();
+  const recOut = ac.createMediaStreamDestination(), recComp = ac.createDynamicsCompressor();
+  recComp.threshold.value = -14; recComp.ratio.value = 4; mix.connect(recComp); recComp.connect(recOut);
+  box.style.aspectRatio = "16 / 9";
+  W = 1280; H = 720; cv.width = 1920; cv.height = 1080; c.setTransform(1.5, 0, 0, 1.5, 0, 0); layout();
+  const stream = cv.captureStream(30); recOut.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+  const rec = new MediaRecorder(stream, { mimeType: REC_TYPE, videoBitsPerSecond: 8e6, audioBitsPerSecond: 192e3 });
+  EXPORT = { rec, recOut, recComp, chunks: [], cancelled: false, endAt: null };
+  rec.ondataavailable = e => { if (e.data.size) EXPORT.chunks.push(e.data); };
+  rec.onstop = finishExport;
+  rec.start(1000);
+  setControls(false); exportCancel.hidden = false;
+  startAt(0);
+}
+function finishExport() {
+  const x = EXPORT; if (!x) return;
+  try { x.recComp.disconnect(); mix.disconnect(x.recComp); } catch {}
+  EXPORT = null; exportCancel.hidden = true; setControls(true);
+  box.style.aspectRatio = ""; resize(); ui();
+  if (x.cancelled) { exportStatus.textContent = "Export cancelled."; return; }
+  const blob = new Blob(x.chunks, { type: REC_TYPE.split(";")[0] }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = slug(D.meta.title) + (REC_MP4 ? ".mp4" : ".webm");
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  exportStatus.textContent = `Saved ${a.download} (${(blob.size / 1e6).toFixed(1)} MB).`;
+}
+exportBtn.onclick = startExport;
+exportCancel.onclick = () => { if (!EXPORT) return; EXPORT.cancelled = true; pause(); EXPORT.rec.stop(); };
+function exportTick() {
+  if (!EXPORT) return;
+  if (!playing && !EXPORT.endAt) { atRest = true; EXPORT.endAt = performance.now() + EXPORT_HOLD; }   // the finished map holds, then the file is saved
+  if (EXPORT.endAt && performance.now() > EXPORT.endAt && EXPORT.rec.state === "recording") EXPORT.rec.stop();
+  exportStatus.textContent = EXPORT.endAt ? "Finishing…" : `Recording ${mmss(curTick())} of ${mmss(TOTAL)}. Keep this tab open and in front.`;
+}
 function frame() {
+  exportTick();
   const now = NOW();
   if (playing) {
     let t = curTick();

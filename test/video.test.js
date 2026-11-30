@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeRepo } from "./helpers.js";
@@ -18,12 +19,39 @@ test("--video writes an MP4 with picture and sound, as long as the film", { skip
   const r = makeRepo("acme-shop");
   for (let d = 1; d <= 14; d++) for (let k = 0; k < (d % 4) + 1; k++)
     r.commit(`2026-03-${String(d).padStart(2, "0")}`, k % 2 ? "feat(cart): step" : "fix(checkout): step", [k % 2 ? "src/cart/a.ts" : "src/checkout/b.ts"]);
-  const out = path.join(r.dir, "..", "film.mp4"), html = path.join(r.dir, "..", "film.html");
-  execFileSync("node", [BIN, r.dir, "-o", html, "--video", out, "--fps", "4"], { encoding: "utf8" });
+  // --video on its own writes only the video
+  const dir = path.join(r.dir, ".."), out = path.join(dir, "film.mp4");
+  execFileSync("node", [BIN, r.dir, "--video", out, "--fps", "4"], { encoding: "utf8", cwd: dir });
+  assert.equal(existsSync(path.join(dir, "score.html")), false, "no HTML unless -o asks for it");
   const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", out], { encoding: "utf8" }));
   const kinds = probe.streams.map(s => s.codec_type).sort();
   assert.deepEqual(kinds, ["audio", "video"]);
   const video = probe.streams.find(s => s.codec_type === "video");
   assert.equal(video.width, 1920); assert.equal(video.height, 1080);
   assert.ok(+probe.format.duration > 20, `the film is ${probe.format.duration}s`);
+});
+
+test("the page's Export button saves a video with picture and sound", { skip, timeout: 120000 }, async () => {
+  const r = makeRepo("acme-shop");
+  for (let d = 1; d <= 6; d++) r.commit(`2026-03-0${d}`, "feat(cart): step " + d, ["src/cart/a.ts"]);
+  const dir = path.join(r.dir, ".."), html = path.join(dir, "page.html");
+  execFileSync("node", [BIN, r.dir, "-o", html, "--length", "6", "--compact"], { encoding: "utf8", cwd: dir });
+  const exe = process.env.GIT_SCORE_CHROMIUM;
+  const browser = await playwright.chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ["--autoplay-policy=no-user-gesture-required"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } }), errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.setContent(readFileSync(html, "utf8"));
+    const label = await page.textContent("#exportBtn");
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click("#exportBtn")]);
+    const file = path.join(dir, download.suggestedFilename());
+    await download.saveAs(file);
+    assert.deepEqual(errors, []);
+    assert.match(download.suggestedFilename(), label.includes("MP4") ? /\.mp4$/ : /\.webm$/);
+    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "json", file], { encoding: "utf8" }));
+    assert.deepEqual(probe.streams.map(s => s.codec_type).sort(), ["audio", "video"]);
+    const video = probe.streams.find(s => s.codec_type === "video");
+    assert.equal(video.width, 1920); assert.equal(video.height, 1080);
+    assert.match(await page.textContent("#exportStatus"), /^Saved /);
+  } finally { await browser.close(); }
 });

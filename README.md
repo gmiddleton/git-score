@@ -53,15 +53,16 @@ npx playwright install chromium
 git-score                                   # the repository you are in -> score.html
 git-score ../shop ../infra -o shop.html     # several repositories in one film
 git-score -c score.yaml                     # the story from a config file
-git-score -c score.yaml --video shop.mp4    # and an MP4 to share (1920x1080, 30 fps)
+git-score -c score.yaml --video shop.mp4    # just the MP4 to share (1920x1080, 30 fps)
+git-score -c score.yaml -o shop.html --video shop.mp4   # both the page and the MP4
 git-score --from 2025-01-01 --until 2025-12-31
 ```
 
 | Option | |
 | --- | --- |
 | `-c, --config FILE` | a YAML or JSON config with the story (see below) |
-| `-o, --out FILE` | the HTML to write (default `score.html`) |
-| `--video FILE` | also render an MP4 |
+| `-o, --out FILE` | the HTML to write (default `score.html`, unless `--video` is given alone) |
+| `--video FILE` | render an MP4; on its own it writes only the video, add `-o` for the HTML too |
 | `--band NAME` | the video's band: `original` (default) or `rock` |
 | `--fps N` | video frames per second (default 30) |
 | `--from DATE`, `--until DATE` | trim the history (YYYY-MM-DD) |
@@ -78,6 +79,14 @@ In the HTML player you can pick the band, set the volume of the music and of the
 sounds separately, skip chapters, jump to any chapter from the list below the film, and play
 an audio file of your own underneath. A short track loops under the film, or the film can
 stretch to fit it. The file never leaves your browser.
+
+**Export MP4** on the page saves the film as a video, straight from your browser: it plays
+the film from the start at 1920x1080 and records the picture and the sound (your own
+soundtrack included), then saves the file. It runs in real time, so a six-minute film takes
+six minutes, and the tab must stay open and in front while it records. The sound is recorded
+even with the speakers muted. Chrome, Edge and Safari save MP4; Firefox can only record
+WebM, so there the button says so. For a sharper result without waiting, use `--video`
+from the command line, which draws each frame rather than recording the screen.
 
 ## The story: a config file
 
