@@ -3,9 +3,19 @@
   "version": "0.1.0",
   "description": "Turn git history into an animated film with music: commits as drums, merges as notes, big moves as chapters. Works offline.",
   "type": "module",
-  "bin": { "git-score": "bin/git-score.js" },
-  "files": ["bin", "src", "template", "examples", "README.md"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "git-score": "bin/git-score.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "template",
+    "examples",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "score": "node bin/git-score.js"
@@ -17,8 +27,13 @@
     "playwright": ">=1.40"
   },
   "peerDependenciesMeta": {
-    "playwright": { "optional": true }
+    "playwright": {
+      "optional": true
+    }
   },
   "license": "UNLICENSED",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
 }

@@ -1,0 +1,28 @@
+# Runs the whole test suite, the video test included, on every pull request
+# (Dependabot's too) and on every push to master.
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install ffmpeg and Chromium for the video test
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          npx playwright install --with-deps chromium
+      - run: npm test
+        env:
+          REQUIRE_VIDEO: "1"

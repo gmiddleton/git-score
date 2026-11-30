@@ -9,7 +9,10 @@ import { loadPlaywright } from "../src/video.js";
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "git-score.js");
 const has = cmd => { try { execFileSync(cmd, ["-version"], { stdio: "ignore" }); return true; } catch { return false; } };
 const playwright = await loadPlaywright().catch(() => null);
-const skip = !playwright ? "Playwright is not installed" : !has("ffmpeg") ? "ffmpeg is not installed" : false;
+const missing = !playwright ? "Playwright is not installed" : !has("ffmpeg") ? "ffmpeg is not installed" : false;
+// CI sets REQUIRE_VIDEO, so a missing tool there fails the run instead of quietly skipping the video test
+if (missing && process.env.REQUIRE_VIDEO) throw new Error(`REQUIRE_VIDEO is set but ${missing}`);
+const skip = missing;
 
 test("--video writes an MP4 with picture and sound, as long as the film", { skip, timeout: 300000 }, () => {
   const r = makeRepo("acme-shop");
