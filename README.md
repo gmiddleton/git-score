@@ -56,6 +56,7 @@ git-score -c score.yaml                     # the story from a config file
 git-score -c score.yaml --video shop.mp4    # just the MP4 to share (1920x1080, 30 fps)
 git-score -c score.yaml -o shop.html --video shop.mp4   # both the page and the MP4
 git-score --from 2025-01-01 --until 2025-12-31
+git-score --midi song.mid --video film.mp4  # the band plays your MIDI song, in time with the film
 ```
 
 | Option | |
@@ -69,6 +70,9 @@ git-score --from 2025-01-01 --until 2025-12-31
 | `--title TEXT` | the film's title |
 | `--length SECONDS` | fit the whole film to this many seconds |
 | `--compact` | shorter opening, chapter cards and finale, for short histories |
+| `--midi FILE` | a MIDI song for the band to play, in time with the film (see below) |
+| `--midi-fit` | stretch or squeeze the film to the song's length instead of looping the song |
+| `--midi-drums` | keep the song's own drums (by default the commits are the drums) |
 | `--json FILE` | also write the score's data as JSON |
 | `--chromium PATH` | a Chromium to use for `--video` (or set `GIT_SCORE_CHROMIUM`) |
 
@@ -79,6 +83,30 @@ In the HTML player you can pick the band, set the volume of the music and of the
 sounds separately, skip chapters, jump to any chapter from the list below the film, and play
 an audio file of your own underneath. A short track loops under the film, or the film can
 stretch to fit it. The file never leaves your browser.
+
+## Play a MIDI song
+
+Give git-score a MIDI file and the film's own instruments play it in place of the band:
+`--midi song.mid` on the command line (it is baked into the page and the video), or
+**Use a MIDI file** on the page.
+
+- **In time with the film.** The song sets the pace: the film steps in sixteenths of the
+  song's beat, so commit drums, merged pull requests and chapter hits land on its beats.
+  The song loops for as long as the film runs. With `--midi-fit` (or *Fit the film to the
+  track* on the page) the film is stretched or squeezed to the song's length instead.
+- **On our instruments.** Each part plays on the nearest instrument the film has, by its
+  General MIDI family: piano, bells, organ, guitar, bass, strings and pads, leads.
+- **The commits stay the drums.** The song's drum channel is left out unless you ask for it
+  (`--midi-drums`, or *Keep its drums*).
+- Standard MIDI files of type 0 and 1 are read, with tempo changes; the page and the command
+  line read them with the same code (`src/midi.js`).
+
+[examples/acme-theme.mid](examples/acme-theme.mid) is a short tune written for git-score
+(`scripts/example-midi.js` writes it), free to use with your films. A MIDI file of
+someone else's song is still their song: fine to watch yourself, but a video you share needs
+the rights to it.
+
+## Export from the page
 
 **Export MP4** on the page saves the film as a video, straight from your browser: it plays
 the film from the start at 1920x1080 and records the picture and the sound (your own

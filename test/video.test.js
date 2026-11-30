@@ -21,7 +21,8 @@ test("--video writes an MP4 with picture and sound, as long as the film", { skip
     r.commit(`2026-03-${String(d).padStart(2, "0")}`, k % 2 ? "feat(cart): step" : "fix(checkout): step", [k % 2 ? "src/cart/a.ts" : "src/checkout/b.ts"]);
   // --video on its own writes only the video
   const dir = path.join(r.dir, ".."), out = path.join(dir, "film.mp4");
-  execFileSync("node", [BIN, r.dir, "--video", out, "--fps", "4"], { encoding: "utf8", cwd: dir });
+  const midi = path.join(path.dirname(BIN), "..", "examples", "acme-theme.mid");
+  execFileSync("node", [BIN, r.dir, "--video", out, "--fps", "4", "--midi", midi], { encoding: "utf8", cwd: dir });
   assert.equal(existsSync(path.join(dir, "score.html")), false, "no HTML unless -o asks for it");
   const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", out], { encoding: "utf8" }));
   const kinds = probe.streams.map(s => s.codec_type).sort();
@@ -53,5 +54,35 @@ test("the page's Export button saves a video with picture and sound", { skip, ti
     const video = probe.streams.find(s => s.codec_type === "video");
     assert.equal(video.width, 1920); assert.equal(video.height, 1080);
     assert.match(await page.textContent("#exportStatus"), /^Saved /);
+  } finally { await browser.close(); }
+});
+
+test("the page's MIDI button plays the song in time with the film", { skip, timeout: 120000 }, async () => {
+  const r = makeRepo("acme-shop");
+  for (let d = 1; d <= 9; d++) r.commit(`2026-03-0${d}`, "feat(cart): step " + d, ["src/cart/a.ts"]);
+  const dir = path.join(r.dir, ".."), html = path.join(dir, "page.html"), midi = path.join(path.dirname(BIN), "..", "examples", "acme-theme.mid");
+  execFileSync("node", [BIN, r.dir, "-o", html], { encoding: "utf8", cwd: dir });
+  const exe = process.env.GIT_SCORE_CHROMIUM;
+  const browser = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } }), errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.setContent(readFileSync(html, "utf8"));
+    const loud = () => page.evaluate(async () => {   // how much sound the film's first eight seconds make
+      const pcm = atob(await window.__gitScore.renderAudio(0, 20, 22050)); let sum = 0;
+      for (let i = 0; i < 22050 * 8 * 4; i += 4) { const v = (pcm.charCodeAt(i) | pcm.charCodeAt(i + 1) << 8) << 16 >> 16; sum += v * v; } return Math.sqrt(sum / (22050 * 8));
+    });
+    const before = await loud();
+    await page.setInputFiles("#midiFile", midi);
+    await page.waitForFunction(() => document.getElementById("trackName").textContent !== "");   // the file is read in the background
+    assert.match(await page.textContent("#trackName"), /acme-theme\.mid · 116 bpm · in time with the film/);
+    assert.ok(Math.abs(await page.evaluate(() => TICK) - 15 / 116) < 1e-9, "a tick is a sixteenth of the song's beat");
+    const after = await loud();
+    assert.ok(after > 0 && Math.abs(after - before) > before * 0.05, `the song changes the sound (${before.toFixed(0)} -> ${after.toFixed(0)})`);
+    await page.check("#fitTrack");
+    assert.match(await page.textContent("#trackName"), /the film now runs 0:1[67]/);
+    await page.click("#trackClear");
+    assert.ok(Math.abs(await page.evaluate(() => TICK) - 60 / 112 / 4) < 1e-9, "removing the song brings back the normal pace");
+    assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

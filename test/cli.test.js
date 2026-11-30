@@ -62,3 +62,18 @@ test("the example config works against a matching made-up history", () => {
   assert.equal(data.nodes.find(n => n.id === "oldpay").died, data.chapters[0].i);
   assert.equal(data.drumLegend.tom, "infrastructure");
 });
+
+test("--midi bakes a song into the page; --length with it is refused", () => {
+  const r = sample(), dir = path.join(r.dir, ".."), out = path.join(dir, "m.html");
+  const midi = path.join(path.dirname(BIN), "..", "examples", "acme-theme.mid");
+  execFileSync("node", [BIN, r.dir, "-o", out, "--midi", midi, "--midi-drums"], { encoding: "utf8" });
+  const page = readFileSync(out, "utf8"), data = JSON.parse(page.match(/const D = (.*);\n/)[1]);
+  assert.equal(data.song.name, "Acme theme"); assert.equal(data.song.bpm, 116);
+  assert.equal(data.song.notes.length, 256);
+  assert.equal(data.meta.songDrums, true); assert.equal(data.meta.songFit, false);
+  assert.match(page, /function parseMidi\(input\)/, "the page carries the MIDI reader");
+  const both = spawnSync("node", [BIN, r.dir, "-o", out, "--midi", midi, "--length", "30"], { encoding: "utf8" });
+  assert.equal(both.status, 1); assert.match(both.stderr, /--midi-fit/);
+  const notMidi = spawnSync("node", [BIN, r.dir, "-o", out, "--midi", BIN], { encoding: "utf8" });
+  assert.equal(notMidi.status, 1); assert.match(notMidi.stderr, /Not a MIDI file/);
+});

@@ -8,6 +8,7 @@ import YAML from "yaml";
 import { buildScore } from "../src/build-data.js";
 import { renderHtml } from "../src/render-html.js";
 import { isShallow } from "../src/ingest.js";
+import { parseMidi } from "../src/midi.js";
 
 const HELP = `git-score: turn git history into an animated film with music.
 
@@ -24,6 +25,9 @@ Usage: git-score [repo ...] [options]
       --until DATE     leave out commits after YYYY-MM-DD
       --title TEXT     the film's title
       --length SECONDS fit the whole film to this many seconds
+      --midi FILE      a MIDI song for the band to play, in time with the film
+      --midi-fit       stretch or squeeze the film to the song's length instead of looping it
+      --midi-drums     keep the song's own drums (by default the commits are the drums)
       --compact        shorter opening, chapter cards and finale (for short histories)
       --json FILE      also write the score's data as JSON
       --chromium PATH  a Chromium to use for --video
@@ -52,13 +56,20 @@ async function main() {
   try {
     parsed = parseArgs({ allowPositionals: true, options: {
       config: { type: "string", short: "c" }, out: { type: "string", short: "o" }, video: { type: "string" }, band: { type: "string", default: "original" },
-      fps: { type: "string", default: "30" }, from: { type: "string" }, until: { type: "string" }, title: { type: "string" }, length: { type: "string" }, compact: { type: "boolean" }, json: { type: "string" }, chromium: { type: "string" },
+      fps: { type: "string", default: "30" }, from: { type: "string" }, until: { type: "string" }, title: { type: "string" }, length: { type: "string" }, compact: { type: "boolean" }, midi: { type: "string" }, "midi-fit": { type: "boolean" }, "midi-drums": { type: "boolean" }, json: { type: "string" }, chromium: { type: "string" },
       help: { type: "boolean", short: "h" } } });
   } catch (e) { fail(e.message + "\n\n" + HELP); }
   const { values: o, positionals } = parsed;
   if (o.help) { process.stdout.write(HELP + "\n"); return; }
   for (const d of [o.from, o.until]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) fail(`dates are YYYY-MM-DD, not "${d}"`);
   if (o.length && !(+o.length >= 5)) fail(`--length is a number of seconds, 5 or more, not "${o.length}"`);
+  if (o.midi && o.length) fail("--length and --midi both set the pace: the song sets it, or add --midi-fit to fit the film to the song");
+  let song = null;
+  if (o.midi) {
+    try { song = parseMidi(readFileSync(o.midi)); } catch (e) { fail(`${o.midi}: ${e.message}`); }
+    if (!song.notes.length) fail(`${o.midi} has no notes`);
+    song.name ||= path.basename(o.midi);
+  }
   if (!["original", "rock"].includes(o.band)) fail(`--band is original or rock, not "${o.band}"`);
 
   const { config, base } = loadConfig(o.config);
@@ -69,6 +80,7 @@ async function main() {
     catch { fail(`${r.path} is not a git repository`); }
   }
   const score = buildScore(repos, config, { from: o.from, until: o.until, length: o.length, compact: o.compact });
+  if (song) Object.assign(score, { song }), Object.assign(score.meta, { songFit: !!o["midi-fit"], songDrums: !!o["midi-drums"] });
   const html = renderHtml(score), htmlOut = o.out ?? (o.video ? null : "score.html");
   if (htmlOut) writeFileSync(htmlOut, html);
   process.stdout.write(`${htmlOut ? "Wrote " + htmlOut : "Scored"}: ${score.totals.commits.toLocaleString("en-GB")} commits, ${score.totals.prs.toLocaleString("en-GB")} pull requests, ${score.chapters.length} chapters, ${score.events.length} events over ${score.meta.days} days.\n`);

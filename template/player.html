@@ -98,7 +98,9 @@ h3 { font-family: var(--display); font-weight: 800; font-size: 26px; margin: 0; 
       <label for="musicVol">Music <input type="range" id="musicVol" min="0" max="100" value="70"></label>
       <label for="dataVol">Commits &amp; events <input type="range" id="dataVol" min="0" max="100" value="85"></label>
       <span class="file-btn">♫ Use your own soundtrack<input type="file" id="trackFile" accept="audio/*" aria-label="Choose an audio file to play as the soundtrack"></span>
+      <span class="file-btn">♪ Use a MIDI file<input type="file" id="midiFile" accept=".mid,.midi,audio/midi,audio/x-midi" aria-label="Choose a MIDI file for the band to play"></span>
       <label for="fitTrack" id="fitWrap" hidden><input type="checkbox" id="fitTrack"> Fit the film to the track</label>
+      <label for="midiDrums" id="drumsWrap" hidden><input type="checkbox" id="midiDrums"> Keep its drums</label>
       <span class="track-name" id="trackName"></span>
       <button id="trackClear" type="button" hidden>Remove</button>
       <button id="exportBtn" type="button" hidden>⤓ Export MP4</button>
@@ -113,6 +115,9 @@ h3 { font-family: var(--display); font-weight: 800; font-size: 26px; margin: 0; 
 </div>
 <script>
 const D = /*SCORE_DATA*/null;
+/*MIDI_PARSER*/
+// a MIDI song, if one was given or loaded: the band then plays it, in time with the film
+let SONG = D.song || null, SONG_FIT = !!D.meta.songFit, SONG_DRUMS = !!D.meta.songDrums;
 const VIDEO = !!window.__VIDEO__;
 let VCLOCK = null;                                   // the video renderer's clock, in ms
 const NOW = () => VCLOCK ?? performance.now();
@@ -202,8 +207,11 @@ padToBar();
 pushSeg({ type: "chapter", ch: OUTRO, day: N, ticks: OUTRO_TICKS, outro: true });
 const TOTAL = TT;
 // the normal pace is 112 beats a minute; a length in seconds stretches or squeezes the whole film to fit
-const DEFAULT_TICK = D.meta.length ? D.meta.length / TOTAL : 60 / 112 / 4;
-let TICK = DEFAULT_TICK;
+const BASE_TICK = D.meta.length ? D.meta.length / TOTAL : 60 / 112 / 4;
+// A song sets the pace: each tick is a sixteenth of its beat, so commit drums, merges and
+// chapters land on its beats. Fitted, the film stretches or squeezes to the song's length instead.
+const restTick = () => SONG ? (SONG_FIT ? SONG.duration / TOTAL : 15 / SONG.bpm) : BASE_TICK;
+let TICK = restTick();
 const segAt = new Int32Array(TOTAL);
 SEG.forEach((s, k) => { for (let t = s.start; t < s.start + s.ticks; t++) segAt[t] = k; });
 const chSegs = SEG.filter(s => s.type === "chapter");
@@ -744,9 +752,42 @@ for (const e of EVENTS) (evAt[e.t] ||= []).push(e);
 const sinceChapter = T => { let e = -1e9; for (const s of SECTIONS) if (s.end <= T) e = s.end; return T - e; };
 const BLUES = [0, 3, 5, 6, 7, 10, 12, 15, 17], BOOGIE = [7, 7, 9, 9, 10, 10, 9, 9], WALK8 = [0, 4, 7, 9, 10, 9, 7, 4], WALK4 = [0, 4, 7, 9];
 const sched = {};
+// ---------------- a MIDI song ----------------
+// General MIDI drum notes, for when the song keeps its own drums
+const GM_DRUMS = { 35: "kick", 36: "kick", 37: "snare", 38: "snare", 40: "snare", 39: "clap", 42: "hat", 44: "hat", 46: "hat", 41: "tom", 43: "tom", 45: "tom", 47: "tom", 48: "tom", 50: "tom",
+  49: "crash", 57: "crash", 51: "ride", 53: "ride", 59: "ride", 54: "tamb", 56: "cowbell", 69: "shaker", 70: "shaker" };
+// each note on the nearest of our instruments, by its General MIDI instrument family
+function midiNote([, d, m, v, ch, pg], t) {
+  const vel = 0.35 + 0.65 * v;
+  if (ch === 9) { const k = GM_DRUMS[m];
+    if (k === "kick") kick(t, vel); else if (k === "snare") snare(t, vel); else if (k === "clap") clap(t, vel); else if (k === "hat") hat(t, vel); else if (k === "tom") tom(t, m, vel);
+    else if (k === "crash") crash(t, vel * 0.7); else if (k === "ride") ride(t, vel); else if (k === "tamb") tamb(t, vel); else if (k === "cowbell") cowbell(t, vel); else if (k === "shaker") shaker(t, vel);
+    return; }
+  switch (pg >> 3) {
+    case 1: return bell(m, t, vel, Math.min(2.5, d + 0.8));                                   // chromatic percussion
+    case 2: case 7: case 8: case 9: return organ(m, t, Math.max(0.12, d), vel);               // organ, brass, reed, pipe
+    case 3: return pg <= 28 ? guitar(m, t, vel, false) : leadGtr(m, t, Math.max(0.12, d), vel, false);
+    case 4: return bass(m, t, vel, Math.min(Math.max(0.15, d), 1.5));
+    case 5: case 6: case 11: return pad([m], t, Math.max(0.3, d), 1800, 0, 0.06 * vel);       // strings, ensemble, synth pad
+    case 10: return leadGtr(m, t, Math.max(0.12, d), vel, false);                            // synth lead
+    default: return piano([m], t, vel, Math.min(d + 0.2, 2.5));                               // piano and everything else
+  }
+}
+function lowerBound(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < x) lo = mid + 1; else hi = mid; } return lo; }
+// the song's notes that start during tick T; looped, unless the film is fitted to the song
+function scheduleSong(T, t) {
+  const starts = SONG._starts ||= SONG.notes.map(n => n[0]), from = T * TICK;
+  const play = (a, b, offset) => { for (let k = lowerBound(starts, a); k < starts.length && starts[k] < b; k++) {
+    const n = SONG.notes[k]; if (n[4] === 9 && !SONG_DRUMS) continue; midiNote(n, t + offset + (n[0] - a)); } };
+  if (SONG_FIT) return play(from, from + TICK, 0);
+  const dur = Math.max(0.25, SONG.duration), a = from % dur, b = a + TICK;
+  play(a, Math.min(b, dur), 0);
+  if (b > dur) play(0, b - dur, dur - a);
+}
 function scheduleTick(T, tRaw) {
   if (T >= TOTAL) return;
-  const seg = SEG[segAt[T]], lt = T - seg.start, s = sectionAt(T), b = T % 16, band = !userBuf, rock = BAND === "rock";
+  if (SONG && !userBuf) scheduleSong(T, tRaw);
+  const seg = SEG[segAt[T]], lt = T - seg.start, s = sectionAt(T), b = T % 16, band = !userBuf && !SONG, rock = BAND === "rock";
   const bar = Math.floor((T - s.tick) / 16), key = rockKey(s.n), deg = TWELVE_BAR[bar % 12], root = key + deg;
   const [okey, opn] = origKey(s.n), oprog = P[opn], och = oprog[bar % 4];
   const tones = (lo, hi) => { const r = []; for (let o = -3; o <= 4; o++) for (const iv of och) { const m = okey + iv + 12 * o; if (m >= lo && m <= hi) r.push(m); } return r.sort((a, b) => a - b); };
@@ -858,15 +899,34 @@ muteBtn.onclick = () => { muted = !muted; muteBtn.setAttribute("aria-pressed", m
 $("bandSel").onchange = e => { BAND = e.target.value; setEcho(); if (playing) startAt(curTick()); };
 $("musicVol").oninput = () => setBus("music", vol("musicVol"));
 $("dataVol").oninput = () => setBus("data", vol("dataVol"));
-function applyTrack() { const fit = $("fitTrack").checked; setTick(fit ? userBuf.duration / TOTAL : DEFAULT_TICK);
-  $("trackName").textContent = userName + (fit ? " · the film now runs " + mmss(TOTAL) : " · loops under the " + mmss(TOTAL) + " film"); }
+function applyMusic() {
+  const fit = $("fitTrack").checked;
+  if (SONG) { SONG_FIT = fit; setTick(restTick());
+    $("trackName").textContent = `${SONG.label} · ${Math.round(SONG.bpm)} bpm · ` + (fit ? "the film now runs " + mmss(TOTAL) : "in time with the film, looping under its " + mmss(TOTAL)); }
+  else if (userBuf) { setTick(fit ? userBuf.duration / TOTAL : BASE_TICK);
+    $("trackName").textContent = userName + (fit ? " · the film now runs " + mmss(TOTAL) : " · loops under the " + mmss(TOTAL) + " film"); }
+}
+function loadSong(s, label) {
+  SONG = s; SONG.label = label || s.name || "MIDI song"; userBuf = null; userName = "";
+  $("trackClear").hidden = false; $("fitWrap").hidden = false; $("drumsWrap").hidden = false;
+  $("fitTrack").checked = SONG_FIT; $("midiDrums").checked = SONG_DRUMS; applyMusic();
+}
+$("midiFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const s = parseMidi(new Uint8Array(await f.arrayBuffer())); if (!s.notes.length) throw new Error("It has no notes."); loadSong(s, f.name); }
+  catch (err) { $("trackName").textContent = "That MIDI file could not be read. " + err.message; }
+  e.target.value = "";
+};
+$("midiDrums").onchange = e => { SONG_DRUMS = e.target.checked; if (playing) startAt(curTick()); };
 $("trackFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return; if (!ac) initAudio();
   try { userBuf = await ac.decodeAudioData(await f.arrayBuffer()); } catch { userBuf = null; $("trackName").textContent = "That file could not be played. Try an MP3, M4A or WAV."; return; }
-  userName = f.name; $("trackClear").hidden = false; $("fitWrap").hidden = false; applyTrack(); e.target.value = "";
+  SONG = null; $("drumsWrap").hidden = true;
+  userName = f.name; $("trackClear").hidden = false; $("fitWrap").hidden = false; applyMusic(); e.target.value = "";
 };
-$("fitTrack").onchange = () => { if (userBuf) applyTrack(); };
-$("trackClear").onclick = () => { userBuf = null; userName = ""; $("trackName").textContent = ""; $("trackClear").hidden = true; $("fitWrap").hidden = true; setTick(DEFAULT_TICK); };
+$("fitTrack").onchange = () => { if (userBuf || SONG) applyMusic(); };
+$("trackClear").onclick = () => { userBuf = null; userName = ""; SONG = null; $("trackName").textContent = ""; $("trackClear").hidden = true; $("fitWrap").hidden = true; $("drumsWrap").hidden = true; setTick(restTick()); };
+if (SONG) loadSong(SONG, SONG.name);   // a song baked in from the command line
 chList.addEventListener("click", e => { const b = e.target.closest("button[data-t]"); if (b) startAt(+b.dataset.t); });
 document.addEventListener("keydown", e => { if (e.target.closest("input,select")) return;
   if (e.code === "Space" && !e.target.closest("button")) { e.preventDefault(); playBtn.click(); }
@@ -880,7 +940,7 @@ const REC_MP4 = !!REC_TYPE && REC_TYPE.startsWith("video/mp4"), EXPORT_HOLD = 30
 const exportBtn = $("exportBtn"), exportStatus = $("exportStatus"), exportCancel = $("exportCancel");
 if (REC_TYPE) { exportBtn.hidden = false; exportBtn.textContent = REC_MP4 ? "⤓ Export MP4" : "⤓ Export video (WebM)"; }
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "score";
-function setControls(on) { for (const el of [playBtn, skipBtn, scrub, $("bandSel"), $("trackFile"), $("fitTrack"), exportBtn, ...chList.querySelectorAll("button")]) el.disabled = !on; }
+function setControls(on) { for (const el of [playBtn, skipBtn, scrub, $("bandSel"), $("trackFile"), $("midiFile"), $("midiDrums"), $("fitTrack"), exportBtn, ...chList.querySelectorAll("button")]) el.disabled = !on; }
 function startExport() {
   if (!REC_TYPE || EXPORT) return;
   if (!ac) initAudio();
