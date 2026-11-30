@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>/*SCORE_TITLE*/</title>
+<style>
+/* Layout: a short film. Top of the stage is a mind map of the system that grows as the history plays; the bottom is the score: chapters, events, eras, one waveform of every commit, and the merged pull requests. One committed dark look; system fonts only, so the file works offline. */
+:root {
+  --ink: #100e1b; --panel: #17142a; --line: #2b2642; --fg: #eeeaf8; --muted: #a39cbf; --accent: #ff8a5c; --gold: #f2c14e;
+  --display: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  color-scheme: dark;
+}
+html { background: var(--ink); }
+[hidden] { display: none !important; }
+body { background: var(--ink); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 28px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 7vw, 72px); line-height: .95; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+.lede { max-width: 68ch; color: var(--muted); margin: 0; font-size: 16px; }
+.lede b { color: var(--fg); font-weight: 600; }
+.stage { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.canvas-box { position: relative; width: 100%; aspect-ratio: 16 / 11; }
+canvas { display: block; width: 100%; height: 100%; }
+.big-play { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 12px; padding: 14px 24px 14px 18px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); background: color-mix(in srgb, var(--ink) 80%, transparent); color: var(--fg); font: 600 16px var(--body); cursor: pointer; }
+.big-play .tri { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--ink); font-size: 14px; }
+button:focus-visible, input:focus-visible, select:focus-visible, .file-btn:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.now { border-top: 1px solid var(--line); padding: 14px 18px; min-height: 92px; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: start; }
+.now .chip { grid-row: span 2; margin-top: 4px; }
+.now h2 { font-family: var(--display); font-weight: 800; font-size: 20px; margin: 0; line-height: 1.2; }
+.now p { margin: 0; color: var(--muted); max-width: 80ch; min-width: 0; }
+.chip { font-family: var(--mono); font-size: 11px; letter-spacing: .04em; padding: 3px 8px; border-radius: 6px; white-space: nowrap; border: 1px solid currentColor; }
+.controls, .mix { border-top: 1px solid var(--line); padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.mix { font-size: 13px; color: var(--muted); }
+.controls button, .file-btn, .mix button { background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: 600 13px var(--body); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.controls button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); min-width: 92px; justify-content: center; }
+.scrub { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.scrub input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.time { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mix label { display: inline-flex; align-items: center; gap: 8px; }
+.mix input[type=range] { width: 110px; accent-color: var(--gold); }
+.mix select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: 13px var(--body); }
+.file-btn { position: relative; } .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.track-name { font-family: var(--mono); font-size: 12px; color: var(--fg); overflow-wrap: anywhere; }
+h3 { font-family: var(--display); font-weight: 800; font-size: 26px; margin: 0; }
+.sec { display: grid; gap: 12px; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sec-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.chapters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.chapters button { all: unset; box-sizing: border-box; width: 100%; height: 100%; cursor: pointer; display: grid; align-content: start; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.chapters button:focus-visible { outline: 2px solid var(--gold); }
+.chapters .k { font-family: var(--mono); font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.chapters .t { font-family: var(--display); font-weight: 800; font-size: 17px; line-height: 1.2; }
+.chapters .x { color: var(--muted); font-size: 13px; }
+.chapters li.current button { border-color: var(--accent); }
+.kit, .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 0; }
+.kit div, .facts div { background: var(--ink); padding: 12px 14px; }
+.kit div { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: baseline; }
+.kit span.m { grid-column: 2 / 4; color: var(--muted); font-size: 13px; } .kit span.n { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.facts dt { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 0; font-family: var(--display); font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; }
+.facts dd small { display: block; font-family: var(--body); font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.foot { color: var(--muted); font-size: 12.5px; max-width: 84ch; margin: 0; }
+@media (max-width: 640px) { .canvas-box { aspect-ratio: 3 / 5.8; } .now { grid-template-columns: 1fr; } .now .chip { grid-row: auto; justify-self: start; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow" id="eyebrow"></div>
+    <h1 id="title"></h1>
+    <p class="lede" id="lede"></p>
+  </header>
+  <section class="stage" aria-label="Animated film">
+    <div class="canvas-box" id="box">
+      <canvas id="cv" role="img" aria-label="A mind map of the code above a score of daily commits, merged pull requests and events."></canvas>
+      <button class="big-play" id="bigPlay" type="button"><span class="tri" aria-hidden="true">▶</span><span id="bigLabel">Play the film</span></button>
+    </div>
+    <div class="now" aria-live="polite">
+      <span class="chip" id="nowChip" style="color: var(--muted)">How to watch</span>
+      <h2 id="nowTitle">Press play, then turn the sound up</h2>
+      <p id="nowText">This is the whole history at a glance. Press play to watch it grow from the first commit. Chapters pause the score; press Skip, or the right arrow key, to move on sooner.</p>
+    </div>
+    <div class="controls">
+      <button class="primary" id="playBtn" type="button">▶ Play</button>
+      <button id="skipBtn" type="button" aria-label="Skip to the next chapter">⏭ Skip</button>
+      <div class="scrub"><input type="range" id="scrub" min="0" max="100" value="100" aria-label="Position in the film"><span class="time" id="timeLbl"></span></div>
+      <button id="muteBtn" type="button" aria-pressed="false">🔊 Sound on</button>
+    </div>
+    <div class="mix">
+      <label for="bandSel">Band <select id="bandSel"><option value="orig">Original</option><option value="rock">Rock and roll</option></select></label>
+      <label for="musicVol">Music <input type="range" id="musicVol" min="0" max="100" value="70"></label>
+      <label for="dataVol">Commits &amp; events <input type="range" id="dataVol" min="0" max="100" value="85"></label>
+      <span class="file-btn">♫ Use your own soundtrack<input type="file" id="trackFile" accept="audio/*" aria-label="Choose an audio file to play as the soundtrack"></span>
+      <label for="fitTrack" id="fitWrap" hidden><input type="checkbox" id="fitTrack"> Fit the film to the track</label>
+      <span class="track-name" id="trackName"></span>
+      <button id="trackClear" type="button" hidden>Remove</button>
+    </div>
+  </section>
+  <section class="sec"><div class="sec-head"><h3>Chapters</h3><p>Click one to play from there.</p></div><ol class="chapters" id="chapters"></ol></section>
+  <section class="sec"><div class="sec-head"><h3>What you are hearing</h3><p>Counts are for the whole history.</p></div><div class="kit" id="kit"></div></section>
+  <section class="sec"><h3>In numbers</h3><dl class="facts" id="facts"></dl></section>
+  <p class="foot" id="foot"></p>
+</div>
+<script>
+const D = /*SCORE_DATA*/null;
+const VIDEO = !!window.__VIDEO__;
+let VCLOCK = null;                                   // the video renderer's clock, in ms
+const NOW = () => VCLOCK ?? performance.now();
+
+// ---------------- basics ----------------
+const css = getComputedStyle(document.documentElement), V = k => css.getPropertyValue("--" + k).trim();
+const COL = { fg: V("fg"), muted: V("muted"), ink: V("ink"), accent: V("accent"), gold: V("gold") };
+const FONT = { display: V("display"), body: V("body"), mono: V("mono") };
+const N = D.meta.days, DAY0 = Date.parse(D.meta.start);
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const dateOf = i => new Date(DAY0 + i * 864e5);
+const fmt = i => { const d = dateOf(i); return d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
+const fmtShort = i => { const d = dateOf(i); return d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + String(d.getUTCFullYear()).slice(2); };
+const nf = new Intl.NumberFormat("en-GB");
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const reduceMotion = !VIDEO && matchMedia("(prefers-reduced-motion: reduce)").matches;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const hash = (a, b) => { let h = (a * 2654435761 ^ b * 40503) >>> 0; h ^= h >>> 13; return (h * 1274126177 >>> 0) / 4294967296; };
+const sum = a => a.reduce((x, y) => x + y, 0);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+const zeros = () => new Array(N).fill(0);
+
+// repositories: each day's commits, split by who wrote them
+const CUSTOM = D.partLabels.filter(l => l !== "people" && l !== "bots");
+const LANES = D.repos.map(r => {
+  const order = [...CUSTOM, "people", "bots"].filter(l => r.parts[l]);
+  const parts = order.map(l => [r.parts[l], l === "people" ? r.color : l === "bots" ? r.color + "99" : D.authorColors[l] || r.color]);
+  const day = zeros(); for (const [a] of parts) a.forEach((v, i) => day[i] += v);
+  const cum = []; let s = 0; day.forEach((v, i) => cum[i] = s += v);
+  const mcum = []; let m = 0; r.merges.forEach((v, i) => mcum[i] = m += v);
+  return { key: r.key, short: r.short, color: r.color, parts, day, cum, total: s, merges: r.merges, mcum, prs: m };
+});
+const TOTAL_COMMITS = sum(LANES.map(L => L.total)), TOTAL_PRS = sum(LANES.map(L => L.prs));
+const dayTotal = Array.from({ length: N }, (_, i) => sum(LANES.map(L => L.day[i])));
+const dayMerges = Array.from({ length: N }, (_, i) => sum(LANES.map(L => L.merges[i])));
+const GMAX = Math.max(1, ...dayTotal), MMAX = Math.max(1, ...dayMerges);
+const week = dayTotal.map((_, i) => { let s = 0; for (let j = Math.max(0, i - 6); j <= i; j++) s += dayTotal[j]; return s; });
+const WMAX = Math.max(1, ...week);
+const LEAD = LANES.reduce((b, L, k) => L.total > LANES[b].total ? k : b, 0);
+// on days a named group (an AI builder, say) wrote most of the commits, its colour and a brighter tone
+const customDay = i => { for (const l of CUSTOM) { let v = 0; for (const r of D.repos) v += r.parts[l] ? r.parts[l][i] : 0; if (v * 2 > dayTotal[i]) return D.authorColors[l] || "#e353d4"; } return null; };
+const TOPICS = D.topics, AREAS = D.areas;
+const TCUM = {}; for (const [k, a] of Object.entries(TOPICS)) { let s = 0; TCUM[k] = a.map(v => s += v); }
+const dayTopics = i => Object.entries(TOPICS).map(([k, a]) => [k, a[i]]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+
+// ---------------- the story ----------------
+const KIND = D.kinds;
+const CHAPTERS = D.chapters.map((c, k) => ({ ...c, n: k + 1 }));
+const INTRO = { n: 0, title: D.meta.title, kicker: "Every commit, from the very first", focus: [], i: -1,
+  body: nf.format(TOTAL_COMMITS) + " commits and " + nf.format(TOTAL_PRS) + " merged pull requests across " + LANES.length + (LANES.length === 1 ? " repository." : " repositories.") };
+const OUTRO = { n: CHAPTERS.length + 1, title: "Today", kicker: fmt(N - 1), focus: [], i: N - 1,
+  body: nf.format(TOTAL_COMMITS) + " commits. " + nf.format(TOTAL_PRS) + " pull requests merged. " + CHAPTERS.length + " chapters." };
+const EVENTS = D.events.map(e => ({ ...e }));
+const NODES = [{ id: "core", label: D.meta.title, parent: null, group: "core", born: 0, died: null }, ...D.nodes];
+const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
+for (const n of NODES) if (n.parent && !NODE[n.parent]) n.parent = "core";
+const hubOf = n => { let x = n; while (x.parent && x.parent !== "core") x = NODE[x.parent]; return x; };
+const nodeColor = id => { const n = NODE[id]; if (!n) return COL.fg; return n.color || hubOf(n).color || COL.fg; };
+const LINKS = D.links.filter(([a, b]) => NODE[a] && NODE[b]);
+const ERAS = D.eras;
+
+// keys for the bands: one per chapter, ending in a major key
+const P = { minA: [[0,3,7],[-4,0,3],[3,7,10],[-2,2,5]], winter: [[0,3,7],[5,8,12],[-4,0,3],[7,10,14]], minB: [[0,3,7],[5,8,12],[-2,2,5],[3,7,10]], major: [[0,4,7],[7,11,14],[9,12,16],[5,9,12]] };
+const ORIG_SEQ = [[62,"minA"],[62,"winter"],[64,"minA"],[64,"minB"],[64,"minA"],[67,"major"],[67,"major"],[66,"minB"],[66,"minA"],[66,"winter"],[66,"minA"],[66,"minB"]];
+const ROCK_SEQ = [40, 40, 45, 45, 43, 45, 45, 38, 40, 40, 43, 45];
+const lastN = CHAPTERS.length;
+const origKey = n => n === 0 ? ORIG_SEQ[0] : n >= lastN ? [69, "major"] : ORIG_SEQ[(n - 1) % ORIG_SEQ.length];
+const rockKey = n => n === 0 ? 40 : n >= lastN ? 47 : ROCK_SEQ[(n - 1) % ROCK_SEQ.length];
+const TWELVE_BAR = [0, 0, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7];
+
+// ---------------- the film's clock ----------------
+const DEFAULT_TICK = 60 / 112 / 4;
+let TICK = DEFAULT_TICK;
+const CH_TICKS = 64;
+const ticksFor = c => c === 0 ? 2 : c < 5 ? 3 : c < 15 ? 5 : c < 40 ? 6 : 8;
+const SEG = []; let TT = 0;
+const pushSeg = s => { s.start = TT; TT += s.ticks; SEG.push(s); };
+const padToBar = () => { const p = (16 - TT % 16) % 16; if (p && SEG.length) { SEG[SEG.length - 1].ticks += p; TT += p; } };
+pushSeg({ type: "chapter", ch: INTRO, day: -1, ticks: 64 });
+const dayStart = new Array(N), daySeg = new Array(N), chapterAtDay = {};
+for (let i = 0; i < N; i++) {
+  const ch = CHAPTERS.find(c => c.i === i);
+  if (ch) { padToBar(); pushSeg({ type: "chapter", ch, day: i, ticks: CH_TICKS }); chapterAtDay[i] = SEG[SEG.length - 1]; ch.seg = chapterAtDay[i]; }
+  pushSeg({ type: "day", day: i, ticks: ticksFor(dayTotal[i]) }); daySeg[i] = SEG[SEG.length - 1]; dayStart[i] = daySeg[i].start;
+}
+padToBar();
+pushSeg({ type: "chapter", ch: OUTRO, day: N, ticks: 128, outro: true });
+const TOTAL = TT;
+const segAt = new Int32Array(TOTAL);
+SEG.forEach((s, k) => { for (let t = s.start; t < s.start + s.ticks; t++) segAt[t] = k; });
+const chSegs = SEG.filter(s => s.type === "chapter");
+const SECTIONS = chSegs.map(s => ({ tick: s.start, end: s.start + s.ticks, n: s.ch.n }));
+const sectionAt = t => { let r = SECTIONS[0]; for (const s of SECTIONS) if (s.tick <= t) r = s; return r; };
+const eventTick = i => chapterAtDay[i] ? chapterAtDay[i].start + 12 : dayStart[i];
+for (const n of NODES) { n.bornT = !n.born || n.born < 0 ? 0 : eventTick(Math.min(n.born, N - 1)); n.diedT = n.died == null || n.died >= N ? Infinity : eventTick(n.died) + (chapterAtDay[n.died] ? 8 : 0); }
+for (const n of NODES) if (n.hub && !n.repo) { const kids = NODES.filter(k => k.parent === n.id); if (kids.length) n.bornT = Math.min(...kids.map(k => k.bornT)); }
+{ const used = {}; for (const e of EVENTS) { let t = eventTick(clamp(e.i, 0, N - 1)); while (used[t]) t += 4; used[t] = 1; e.t = t; } }
+const mmss = t => { const s = Math.round(t * TICK); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+function stateAt(t) {
+  const tt = clamp(t, 0, TOTAL - 0.001), s = SEG[segAt[Math.floor(tt)]], frac = (tt - s.start) / s.ticks;
+  if (s.type === "day") return { s, frac, reveal: s.day, pos: s.day + frac };
+  if (s.ch === INTRO) return { s, frac, reveal: -1, pos: 0 };
+  if (s.outro) return { s, frac, reveal: N - 1, pos: N };
+  return { s, frac, reveal: s.day - 1, pos: s.day };
+}
+
+// ---------------- the drum kit: what each commit plays ----------------
+const KIT = [
+  { v: "hat", name: "Hi-hat", prefs: [b => b % 2 === 0, () => true] },
+  { v: "snare", name: "Snare", prefs: [b => b % 8 === 4, b => b % 4 === 2, () => true] },
+  { v: "kick", name: "Kick drum", prefs: [b => b % 8 === 0, b => b % 4 === 0, b => b % 2 === 0, () => true] },
+  { v: "clap", name: "Clap", prefs: [b => b % 8 === 4, b => b % 2 === 0, () => true] },
+  { v: "shaker", name: "Shaker", prefs: [b => b % 2 === 1, () => true] },
+  { v: "tom", name: "Toms", prefs: [b => b % 4 === 2, b => b % 2 === 0, () => true] },
+  { v: "ride", name: "Ride cymbal", prefs: [b => b % 4 === 0, b => b % 2 === 0, () => true] },
+  { v: "cowbell", name: "Cowbell", prefs: [b => b % 4 === 3, b => b % 2 === 1, () => true] },
+  { v: "tamb", name: "Tambourine", prefs: [b => b % 4 === 2, () => true] }
+];
+const plans = [];
+function drumPlan(d) {
+  if (plans[d]) return plans[d];
+  const seg = daySeg[d], out = {};
+  for (const k of KIT) {
+    const v = AREAS[k.v] ? AREAS[k.v][d] : 0; if (!v) continue;
+    const pos = [];
+    for (const p of k.prefs) { for (let lt = 0; lt < seg.ticks; lt++) if (p((seg.start + lt) % 16) && !pos.includes(lt)) pos.push(lt); if (pos.length >= v) break; }
+    pos.sort((a, b) => a - b);
+    if (v >= pos.length) pos.forEach((lt, j) => (out[lt] ||= []).push({ v: k.v, cnt: Math.floor(v / pos.length) + (j < v % pos.length ? 1 : 0) }));
+    else for (let j = 0; j < v; j++) (out[pos[Math.floor(j * pos.length / v)]] ||= []).push({ v: k.v, cnt: 1 });
+  }
+  return plans[d] = out;
+}
+
+// ---------------- the page around the film ----------------
+const $ = id => document.getElementById(id);
+document.title = D.meta.title;
+$("title").textContent = D.meta.title;
+$("eyebrow").textContent = `${CHAPTERS.length} chapters · ${LANES.length} ${LANES.length === 1 ? "repository" : "repositories"} · ${fmt(0)} – ${fmt(N - 1)}`;
+$("lede").innerHTML = D.meta.lede ? esc(D.meta.lede) : "The whole history, played back as music. <b>Every commit is a drum hit and a spark</b> that flies to the part of the code it changed. <b>Every merged pull request is two notes sliding into one.</b> Events pop up above the score; the biggest moves stop the band for a chapter.";
+$("foot").textContent = `Made with git-score from the git history of ${LANES.map(L => L.key).join(", ")} on ${D.meta.generated}: every non-merge commit on every branch, counted once, by author date; every pull request on the day it was first merged. Each commit is sorted into one topic by the rules in the score's config, else by its scope or top-level folder. All sound is synthesised in your browser.`;
+$("kit").innerHTML = KIT.filter(k => AREAS[k.v]).map(k => `<div><i class="swatch" style="background:${COL.accent}"></i><b>${k.name}</b><span class="n">${nf.format(sum(AREAS[k.v]))}</span><span class="m">${esc(D.drumLegend[k.v] ? "A commit to " + D.drumLegend[k.v] : "Every other commit")}</span></div>`).join("")
+  + [["Two notes sliding into one", "A merged pull request", TOTAL_PRS], ["Sub drop, crash and fuzz", "A chapter", CHAPTERS.length], ["A stab, a ping or an alarm", "An event, by its kind", EVENTS.length], ["Power-down", "Something left behind", NODES.filter(n => n.died != null).length]]
+    .map(([n, w, c]) => `<div><i class="swatch" style="background:${COL.gold}"></i><b>${n}</b><span class="n">${nf.format(c)}</span><span class="m">${w}</span></div>`).join("");
+{
+  const busiest = dayTotal.indexOf(GMAX), active = dayTotal.filter(v => v).length;
+  const wd = [0, 0, 0, 0, 0, 0, 0]; dayTotal.forEach((v, i) => wd[dateOf(i).getUTCDay()] += v);
+  const WD = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], bw = wd.indexOf(Math.max(...wd));
+  const top = Object.entries(TOPICS).filter(([k]) => NODE[k] && !NODE[k].hub).map(([k, a]) => [k, sum(a)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const facts = [["Commits", nf.format(TOTAL_COMMITS), LANES.map(L => `${L.short} ${nf.format(L.total)}`).join(" · ")], ["Pull requests merged", nf.format(TOTAL_PRS), ""],
+    ["Busiest day", GMAX + " commits", fmt(busiest)], ["Days with commits", active + " of " + N, ""], ["Busiest weekday", WD[bw], nf.format(wd[bw]) + " commits"]];
+  if (top.length) facts.push(["Most worked on", NODE[top[0][0]].label, top.map(([k, v]) => NODE[k].label + " " + nf.format(v)).join(" · ")]);
+  for (const l of CUSTOM) facts.push(["Written by " + l, nf.format(sum(D.repos.map(r => r.parts[l] ? sum(r.parts[l]) : 0))), ""]);
+  $("facts").innerHTML = facts.map(([k, v, s]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}<small>${esc(s)}</small></dd></div>`).join("");
+}
+const chList = $("chapters");
+function renderChapters() {
+  chList.innerHTML = chSegs.map((s, k) => `<li><button type="button" data-t="${s.start}"><span class="k"><span>${s.ch.n === 0 ? "Opening" : s.outro ? "Finale" : "Chapter " + s.ch.n}</span><span>${mmss(s.start)} · ${fmtShort(clamp(s.ch.i, 0, N - 1))}</span></span><span class="t">${esc(s.ch.title)}</span><span class="x">${esc(s.ch.body)}</span></button></li>`).join("");
+}
+renderChapters();
+
+// ---------------- canvas & layout ----------------
+const cv = $("cv"), c = cv.getContext("2d"), box = $("box");
+let W = 0, H = 0, GEO = null;
+function resize() {
+  const r = box.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); layout();
+}
+const EV_SHOW = 90;   // ticks an event card stays up on the score
+function layout() {
+  const small = W < 600, hud = small ? 70 : 88;
+  const stripH = Math.round(H * (small ? 0.46 : VIDEO ? 0.38 : 0.42)), padX = small ? 10 : 18;
+  const mm = { x: padX, y: hud, w: W - padX * 2, h: H - hud - stripH - 6 }, st = { x: padX, y: H - stripH, w: W - padX * 2, h: stripH };
+  const chRow = small ? 15 : 17, evRows = small ? 2 : 3, evRowH = small ? 15 : 17;
+  const eraRow = small ? 10 : 12, eraGap = 2, eraH = ERAS.length * (eraRow + eraGap), axis = small ? 16 : 18, prH = small ? 12 : 14;
+  const chY = st.y + chRow / 2, evTop = st.y + chRow + 2, eraTop = evTop + evRows * evRowH + 4;
+  const waveTop = eraTop + eraH + 4, waveBot = st.y + st.h - axis - prH - 2;
+  GEO = { small, hud, mm, st, chY, evTop, evRows, evRowH, eraTop, eraRow, eraGap, axis, waveTop, waveBot, waveMid: (waveTop + waveBot) / 2, prY: waveBot + prH / 2 + 1,
+    plotX: st.x, plotW: st.w, x: i => st.x + (i + 0.5) * st.w / N, colW: st.w / N };
+  // event cards: each takes the first row that is free at its moment; the card it replaces steps aside
+  c.font = `600 ${small ? 9 : 10}px ${FONT.mono}`;
+  const rows = Array.from({ length: evRows }, () => ({ end: -1e9, x1: 0, x2: 0, ev: null }));
+  for (const e of EVENTS) {
+    const x = GEO.x(e.i), w = c.measureText((small ? "" : (KIND[e.kind]?.label || e.kind) + "  ") + e.title).width + 18;
+    const left = x > st.x + st.w * 0.62, span = left ? [x - w, x] : [x, x + w];
+    let r = rows.findIndex(R => R.end < e.t || span[1] + 4 < R.x1 || span[0] > R.x2 + 4);
+    if (r < 0) { r = 0; rows.forEach((R, k) => { if (R.end < rows[r].end) r = k; }); }
+    const old = rows[r].ev; if (old && old.t + old.show > e.t && !(span[1] + 4 < rows[r].x1 || span[0] > rows[r].x2 + 4)) old.show = Math.max(8, e.t - old.t);
+    Object.assign(e, { x, w, left, row: r, show: EV_SHOW });
+    rows[r] = { end: e.t + EV_SHOW, x1: span[0], x2: span[1], ev: e };
+  }
+  // mind map: a ring of branches, one slice of the ellipse per hub, hubs on the inner ring
+  const cx = mm.x + mm.w / 2, cy = mm.y + mm.h / 2 + (small ? 2 : 4), rx = mm.w / 2 - (small ? 24 : 160), ry = mm.h / 2 - (small ? 12 : 14);
+  const hubs = NODES.filter(n => n.parent === "core");
+  const kids = hub => { const out = []; const walk = id => NODES.filter(n => n.parent === id).sort((a, b) => a.bornT - b.bornT).forEach(n => { out.push(n); walk(n.id); }); walk(hub.id); return out; };
+  const weight = n => Math.max(2, n) + 1, slices = hubs.map(h => [h, kids(h)]), totalW = sum(slices.map(([, l]) => weight(l.length)));
+  let ang = -Math.PI / 2 - (weight(slices[0]?.[1].length || 0) / totalW) * Math.PI;
+  const put = (n, a, k) => { n.x = cx + Math.cos(a) * rx * k; n.y = cy + Math.sin(a) * ry * k; n.ang = a; };
+  put(NODE.core, 0, 0);
+  for (const [h, list] of slices) {
+    const span = weight(list.length) / totalW * Math.PI * 2;
+    put(h, ang + span / 2, 0.42);
+    list.forEach((n, k) => put(n, ang + span * (k + 1) / (list.length + 1), list.length > 7 ? [1.0, 0.84, 0.68][k % 3] : k % 2 ? 0.8 : 0.98));
+    ang += span;
+  }
+  draw(lastT);
+}
+if (!VIDEO) new ResizeObserver(resize).observe(box);
+
+// ---------------- effects ----------------
+let sparks = [], rings = [], flashes = {}, kicks = [];
+function spawnDay(i, durMs, t) {
+  if (i < 0 || i >= N || !GEO) return;
+  const now = NOW(), many = reduceMotion ? 3 : 14, cd = customDay(i);
+  for (const [k, v] of dayTopics(i)) {
+    let id = k, n = NODE[k];
+    // a topic that has not appeared yet sends its sparks to its branch, or to the centre
+    if (!n || n.bornT > t) id = n && NODE[n.parent] && NODE[n.parent].bornT <= t ? n.parent : "core";
+    const col = cd || nodeColor(id);
+    for (let j = 0; j < Math.min(v, many); j++) sparks.push({ day: i, oy: rnd() - 0.5, node: id, t0: now + rnd() * durMs * 0.85, dur: 650 + rnd() * 500, col, wob: rnd() * 2 - 1 });
+  }
+  LANES.forEach(L => { const m = Math.min(L.merges[i], reduceMotion ? 1 : 6);
+    for (let k = 0; k < m; k++) rings.push({ node: "repo:" + L.key, t0: now + 200 + rnd() * durMs * 0.8, col: L.color }); });
+}
+
+// ---------------- drawing ----------------
+let lastT = TOTAL - 1, atRest = true;
+const visible = (n, t) => n.bornT <= t;
+function camera(st) {
+  const s = st.s; if (s.type !== "chapter" || reduceMotion || !s.ch.focus.length || atRest) return { k: 0 };
+  const f = s.ch.focus.map(id => NODE[id]).filter(Boolean); if (!f.length) return { k: 0 };
+  const fx = sum(f.map(n => n.x)) / f.length, fy = sum(f.map(n => n.y)) / f.length;
+  const k = st.frac < .14 ? ease(st.frac / .14) : st.frac > .88 ? ease((1 - st.frac) / .12) : 1, m = GEO.mm;
+  return { k, Z: 1.45, fx, fy, tx: GEO.small ? m.x + m.w * 0.5 : m.x + m.w * 0.68, ty: GEO.small ? m.y + m.h * 0.66 : m.y + m.h * 0.5 };
+}
+function camPoint(cam, x, y) { if (!cam.k) return [x, y]; const zx = (x - cam.fx) * cam.Z + cam.tx, zy = (y - cam.fy) * cam.Z + cam.ty; return [x + (zx - x) * cam.k, y + (zy - y) * cam.k]; }
+function draw(t, now = NOW()) {
+  if (!GEO) return;
+  lastT = t;
+  const st = stateAt(t);
+  c.clearRect(0, 0, W, H);
+  drawMindMap(st, t, now); drawStrip(st, t); drawSparks(st, now); drawHUD(st, t);
+  if (st.s.type === "chapter" && !atRest) drawCard(st);
+}
+function drawMindMap(st, t, now) {
+  const cam = camera(st), g = GEO, small = g.small, rev = atRest ? N - 1 : st.reveal;
+  c.save(); c.beginPath(); c.rect(0, g.mm.y - 4, W, g.mm.h + 8); c.clip();
+  const PP = n => camPoint(cam, n.x, n.y), age = n => (t - n.bornT) / 10, dieK = n => clamp((t - n.diedT) / 24);
+  c.setLineDash([3, 4]); c.lineWidth = 1;
+  for (const [a, b] of LINKS) { const A = NODE[a], B = NODE[b]; if (!visible(A, t) || !visible(B, t)) continue;
+    const k = clamp(Math.min(age(A), age(B))), [ax, ay] = PP(A), [bx, by] = PP(B);
+    c.strokeStyle = `rgba(95,149,255,${0.32 * k})`; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + (bx - ax) * k, ay + (by - ay) * k); c.stroke(); }
+  c.setLineDash([]);
+  for (const n of NODES) {
+    if (!n.parent || !visible(n, t)) continue;
+    const p = NODE[n.parent], k = clamp(age(n)), dk = dieK(n);
+    let [x1, y1] = PP(p), [x2, y2] = PP(n);
+    if (dk > 0) { x2 += (x2 - x1) * 0.25 * ease(dk); y2 += (y2 - y1) * 0.25 * ease(dk); }
+    const mx = (x1 + x2) / 2 + (y2 - y1) * 0.12, my = (y1 + y2) / 2 - (x2 - x1) * 0.12;
+    c.strokeStyle = dk > 0 ? `rgba(160,150,190,${0.35 - 0.2 * dk})` : nodeColor(n.id); c.globalAlpha = dk > 0 ? 1 : 0.42;
+    c.lineWidth = n.parent === "core" ? 2 : 1.2; if (dk > 0) c.setLineDash([2, 5]);
+    c.beginPath(); c.moveTo(x1, y1);
+    if (k < 1) { const qx = x1 + (mx - x1) * k, qy = y1 + (my - y1) * k, ex = (1 - k) ** 2 * x1 + 2 * (1 - k) * k * mx + k * k * x2, ey = (1 - k) ** 2 * y1 + 2 * (1 - k) * k * my + k * k * y2; c.quadraticCurveTo(qx, qy, ex, ey); }
+    else c.quadraticCurveTo(mx, my, x2, y2);
+    c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+  }
+  const focus = st.s.type === "chapter" && !atRest ? st.s.ch.focus : [];
+  for (const n of NODES) {
+    if (!visible(n, t)) continue;
+    const k = clamp(age(n)), dk = dieK(n), isHub = n.parent === "core", isCore = n.id === "core";
+    let [x, y] = PP(n);
+    if (dk > 0) { const [px, py] = PP(NODE[n.parent]); x += (x - px) * 0.25 * ease(dk); y += (y - py) * 0.25 * ease(dk) + 6 * ease(dk); if (dk < 0.4 && !reduceMotion) x += Math.sin(t * 9) * 3 * (1 - dk / 0.4); }
+    let r = isCore ? 14 : isHub ? 7 : 3.5;
+    if (n.repo) { const L = LANES.find(L => "repo:" + L.key === n.id); r = 5 + (rev >= 0 && L ? Math.sqrt(L.cum[Math.min(N - 1, rev)]) : 0) * (small ? 0.15 : 0.22); }
+    else if (TCUM[n.id] && rev >= 0) r = Math.max(r, 3.2 + Math.sqrt(TCUM[n.id][Math.min(N - 1, rev)]) * (small ? 0.24 : 0.36));
+    if (isCore && kicks.length && playing) { const lk = kicks.filter(v => v <= audioTime()).pop(); if (lk != null) r += 5 * Math.max(0, 1 - (audioTime() - lk) / 0.18); }
+    r *= (k < 1 ? (reduceMotion ? k : ease(k) * (1 + 0.6 * Math.sin(k * Math.PI))) : 1) * (cam.k ? 1 + 0.3 * cam.k : 1);
+    const f = flashes[n.id], fl = f ? clamp(1 - (now - f.t) / 700) : 0;
+    if (f && !reduceMotion) { const ft = (now - f.t) / 420; if (ft < 1) r *= 1 + Math.min(0.7, 0.25 + 0.08 * f.n) * Math.sin(ft * Math.PI) * (1 - ft * 0.4); }
+    const base = nodeColor(n.id), dead = dk > 0;
+    if ((fl > 0 || (k < 1 && !dead)) && !reduceMotion) { c.fillStyle = base; c.globalAlpha = 0.28 * Math.max(fl, 1 - k); c.beginPath(); c.arc(x, y, r + 8 + 7 * fl, 0, 7); c.fill(); c.globalAlpha = 1; }
+    if (focus.includes(n.id) && !reduceMotion) { c.strokeStyle = base; c.globalAlpha = 0.5 + 0.5 * Math.sin(now / 180); c.lineWidth = 2; c.beginPath(); c.arc(x, y, r + 7, 0, 7); c.stroke(); c.globalAlpha = 1; }
+    c.globalAlpha = dead ? 1 - 0.65 * dk : 1; c.fillStyle = dead ? "#4a4560" : isCore ? COL.fg : base;
+    c.beginPath(); c.arc(x, y, Math.max(0.5, r), 0, 7); c.fill();
+    if (n.highlight) { c.strokeStyle = "#cfe0ff"; c.lineWidth = 1; c.beginPath(); c.arc(x, y, r + 2.2, 0, 7); c.stroke(); }
+    if (isCore) { c.globalAlpha = 1; continue; }
+    if (small && !isHub && !focus.includes(n.id) && n.bornT <= t - 90 && fl <= 0) { c.globalAlpha = 1; continue; }
+    if (k > 0.3) {
+      const right = Math.cos(n.ang || 0) >= -0.05, fs = isHub ? (small ? 11 : 13) : (small ? 9.5 : 10.5);
+      c.font = `${isHub || fl > 0.2 ? 700 : 400} ${fs}px ${isHub ? FONT.body : FONT.mono}`; c.textAlign = right ? "left" : "right"; c.textBaseline = "middle";
+      const lx = x + (right ? r + 6 : -r - 6);
+      c.fillStyle = dead ? "rgba(163,156,191,0.75)" : isHub || fl > 0.2 ? base : COL.fg; c.globalAlpha = (dead ? 1 - 0.5 * dk : 1) * clamp((k - 0.3) / 0.5);
+      c.fillText(n.label, lx, y);
+      if (fl > 0 && f.n > 1 && !dead) { const w = c.measureText(n.label).width; c.font = `700 ${fs}px ${FONT.mono}`; c.fillStyle = base; c.globalAlpha = fl; c.fillText("+" + f.n, right ? lx + w + 6 : lx - w - 6, y - (1 - fl) * 8); }
+      if (dead) { const w = c.measureText(n.label).width; c.strokeStyle = "rgba(163,156,191,0.8)"; c.lineWidth = 1; c.beginPath(); c.moveTo(right ? lx : lx - w, y); c.lineTo(right ? lx + w * ease(dk) : lx - w + w * ease(dk), y); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+  }
+  if (!small) { c.font = `600 10px ${FONT.mono}`; c.fillStyle = "rgba(163,156,191,0.7)"; c.textAlign = "left"; c.textBaseline = "alphabetic";
+    c.fillText("SIZE = COMMITS SO FAR" + (D.meta.highlightLabel ? "   ◯ " + D.meta.highlightLabel.toUpperCase() : "") + "   STRUCK THROUGH: LEFT BEHIND", g.mm.x + 4, g.mm.y + g.mm.h - 2); }
+  c.restore();
+}
+function lastReachedChapter(t) { let r = null; for (const ch of CHAPTERS) if (ch.seg.start <= t) r = ch; return r; }
+function drawStrip(st, t) {
+  const g = GEO, rev = atRest ? N - 1 : st.reveal, small = g.small, T = atRest ? TOTAL : t;
+  c.fillStyle = "rgba(16,14,27,0.55)"; c.fillRect(0, g.st.y - 4, W, g.st.h + 4);
+  for (const ch of CHAPTERS) {
+    const x = g.x(ch.i) - g.colW / 2, seg = ch.seg, reached = T >= seg.start, active = !atRest && t >= seg.start && t < seg.start + seg.ticks, rr = small ? 6 : 7;
+    c.lineWidth = 1;
+    if (reached) { c.strokeStyle = active ? COL.accent : "rgba(238,234,248,0.35)"; c.beginPath(); c.moveTo(x, g.chY + rr); c.lineTo(x, g.waveBot); c.stroke(); }
+    c.fillStyle = active ? COL.accent : reached ? COL.fg : "rgba(255,255,255,0.12)"; c.beginPath(); c.arc(x, g.chY, rr, 0, 7); c.fill();
+    c.fillStyle = reached ? COL.ink : COL.muted; c.font = `800 ${small ? 8 : 9}px ${FONT.mono}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(ch.n, x, g.chY + 0.5);
+    if (active || (small && ch === lastReachedChapter(t) && !atRest)) {
+      c.font = `700 ${small ? 10 : 11}px ${FONT.body}`; const left = x > g.plotX + g.plotW * 0.6, tw = c.measureText(ch.title).width, tx = x + (left ? -rr - 5 : rr + 5);
+      c.fillStyle = "rgba(16,14,27,0.95)"; c.fillRect(left ? tx - tw - 4 : tx - 4, g.chY - rr, tw + 8, rr * 2);
+      c.textAlign = left ? "right" : "left"; c.fillStyle = COL.accent; c.fillText(ch.title, tx, g.chY + 0.5);
+      if (active && !reduceMotion) { c.fillStyle = `rgba(255,138,92,${0.3 * (1 - (t - seg.start) / seg.ticks)})`; c.fillRect(x - 3, g.chY, 6, g.prY - g.chY + 6); }
+    }
+  }
+  for (const e of EVENTS) {
+    if (e.t > T) continue;
+    const kd = KIND[e.kind] || { label: e.kind.toUpperCase(), color: COL.fg }, ag = t - e.t, live = !atRest && ag >= 0 && ag < e.show, dotY = g.evTop + g.evRows * g.evRowH - 1;
+    c.fillStyle = kd.color; c.globalAlpha = 0.9; c.beginPath(); c.arc(e.x, dotY, live && !reduceMotion ? 3.5 : 2, 0, 7); c.fill(); c.globalAlpha = 1;
+    if (!live) continue;
+    const a = clamp(ag / 3) * clamp((e.show - ag) / Math.min(12, e.show / 2)), y = g.evTop + e.row * g.evRowH, h = g.evRowH - 2;
+    const bx = e.left ? e.x - e.w : e.x, w = e.w * (reduceMotion ? 1 : 0.4 + 0.6 * ease(clamp(ag / 5)));
+    c.globalAlpha = a; c.strokeStyle = kd.color; c.beginPath(); c.moveTo(e.x, y + h); c.lineTo(e.x, dotY); c.stroke();
+    c.fillStyle = "rgba(16,14,27,0.95)"; c.fillRect(bx, y, w, h); c.fillStyle = kd.color; c.fillRect(e.left ? bx + w - 4 : bx, y, 4, h);
+    c.save(); c.beginPath(); c.rect(bx, y, w, h); c.clip(); c.font = `600 ${small ? 9 : 10}px ${FONT.mono}`; c.textAlign = "left"; c.textBaseline = "middle";
+    let tx = bx + (e.left ? 6 : 9);
+    if (!small) { c.fillStyle = kd.color; c.fillText(kd.label, tx, y + h / 2 + 0.5); tx += c.measureText(kd.label + "  ").width; }
+    c.fillStyle = COL.fg; c.fillText(e.title, tx, y + h / 2 + 0.5); c.restore(); c.globalAlpha = 1;
+  }
+  ERAS.forEach((e, k) => {
+    const y = g.eraTop + k * (g.eraRow + g.eraGap);
+    c.fillStyle = "rgba(255,255,255,0.04)"; c.fillRect(g.plotX, y, g.plotW, g.eraRow);
+    for (const b of e.bands) {
+      const end = Math.min(b.b, rev + 1); if (end <= b.a) continue;
+      const x1 = g.x(b.a) - g.colW / 2, x2 = g.x(end - 1) + g.colW / 2;
+      c.fillStyle = b.c; c.globalAlpha = 0.3; c.fillRect(x1, y, x2 - x1, g.eraRow); c.globalAlpha = 1; c.fillRect(x1, y, 2, g.eraRow);
+      c.font = `600 ${small ? 8 : 9}px ${FONT.mono}`; c.textBaseline = "middle"; c.textAlign = "left";
+      if (x2 - x1 > c.measureText(b.t).width + 8) { c.fillStyle = COL.fg; c.fillText(b.t, x1 + 5, y + g.eraRow / 2 + 0.5); }
+    }
+    if (!small) { c.font = `600 8.5px ${FONT.mono}`; c.fillStyle = COL.muted; c.textAlign = "right"; c.textBaseline = "middle"; c.fillText(e.label.toUpperCase(), g.plotX + g.plotW - 2, y + g.eraRow / 2 + 0.5); }
+  });
+  c.font = `${small ? 9 : 10}px ${FONT.mono}`; c.textBaseline = "top"; c.textAlign = "left";
+  const months = N > 900 ? 6 : N > 450 ? 2 : 1;
+  for (let i = 0; i < N; i++) { const d = dateOf(i); if (d.getUTCDate() !== 1 || d.getUTCMonth() % months) continue; const x = g.x(i) - g.colW / 2;
+    c.strokeStyle = "rgba(255,255,255,0.05)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x, g.waveTop); c.lineTo(x, g.prY + 6); c.stroke();
+    const m = d.getUTCMonth(); if (small && (m / months) % 2) continue; c.fillStyle = COL.muted; c.fillText(MON[m] + (m === 0 ? " ’" + String(d.getUTCFullYear()).slice(2) : ""), x + 3, g.st.y + g.st.h - g.axis + 4); }
+  const half = (g.waveBot - g.waveTop) / 2 - 1, mid = g.waveMid, bw = Math.max(1, g.colW * 0.72);
+  c.strokeStyle = "rgba(255,255,255,0.08)"; c.beginPath(); c.moveTo(g.plotX, mid); c.lineTo(g.plotX + g.plotW, mid); c.stroke();
+  for (let i = 0; i <= rev; i++) {
+    const tot = dayTotal[i]; if (!tot) continue;
+    const ag = atRest ? 99 : st.pos - i, H2 = Math.sqrt(tot / GMAX) * half * (!reduceMotion && ag < 2 ? 1 + 0.35 * (1 - ag / 2) : 1), x = g.x(i) - bw / 2;
+    let acc = 0;
+    for (const L of LANES) for (const [a, cc] of L.parts) { const v = a[i]; if (!v) continue; const h = H2 * v / tot; c.fillStyle = cc; c.fillRect(x, mid - acc - h, bw, h); c.fillRect(x, mid + acc, bw, h); acc += h; }
+    if (ag < 4) { c.fillStyle = `rgba(255,255,255,${0.5 * (1 - ag / 4)})`; c.fillRect(x, mid - H2, bw, H2 * 2); }
+  }
+  for (let i = 0; i <= rev; i++) { const m = dayMerges[i]; if (!m) continue;
+    const ag = atRest ? 99 : st.pos - i, rr = (0.8 + Math.sqrt(m / MMAX) * (small ? 2.6 : 3.6)) * (!reduceMotion && ag < 2 ? 1.6 - 0.3 * ag : 1);
+    c.fillStyle = ag < 3 ? COL.fg : "#b8b1d4"; c.beginPath(); c.arc(g.x(i), g.prY, rr, 0, 7); c.fill(); }
+  c.font = `600 ${small ? 8.5 : 9.5}px ${FONT.mono}`; c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = COL.muted;
+  c.fillText("COMMITS", g.plotX + 3, g.waveTop + 6); c.fillText("PRS", g.plotX + 3, g.prY);
+  if (!atRest) { const px = g.plotX + clamp(st.pos, 0, N) * g.colW, gr = c.createLinearGradient(px - 36, 0, px, 0);
+    gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(255,255,255,0.10)");
+    c.fillStyle = gr; c.fillRect(px - 36, g.waveTop, 36, g.prY - g.waveTop + 8); c.fillStyle = COL.fg; c.fillRect(px - 1, g.eraTop - 2, 2, g.prY - g.eraTop + 10); }
+}
+function drawSparks(st, now) {
+  const g = GEO, cam = camera(st), half = (g.waveBot - g.waveTop) / 2;
+  sparks = sparks.filter(s => now < s.t0 + s.dur);
+  for (const s of sparks) {
+    if (now < s.t0) continue;
+    const k = (now - s.t0) / s.dur, n = NODE[s.node], x0 = g.x(s.day), y0 = g.waveMid + s.oy * half, [x1, y1] = camPoint(cam, n.x, n.y);
+    const mx = (x0 + x1) / 2 + s.wob * 80, my = Math.min(y0, y1) - 30 - Math.abs(s.wob) * 40;
+    const at = q => { const e = ease(Math.max(0, q)); return [(1 - e) ** 2 * x0 + 2 * (1 - e) * e * mx + e * e * x1, (1 - e) ** 2 * y0 + 2 * (1 - e) * e * my + e * e * y1]; };
+    c.fillStyle = s.col;
+    for (let q = 1; q <= 4; q++) { const [qx, qy] = at(k - q * 0.035); c.globalAlpha = 0.5 - q * 0.1; c.beginPath(); c.arc(qx, qy, 2.4 - q * 0.35, 0, 7); c.fill(); }
+    const [x, y] = at(k); c.globalAlpha = 1; c.beginPath(); c.arc(x, y, 2.8, 0, 7); c.fill(); c.globalAlpha = 0.3; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.fill(); c.globalAlpha = 1;
+    if (k > 0.94 && !s.done) { s.done = true; const f = flashes[s.node]; flashes[s.node] = { t: now, n: f && now - f.t < 700 ? f.n + 1 : 1 }; }
+  }
+  rings = rings.filter(r => now < r.t0 + 900);
+  for (const r of rings) {
+    if (now < r.t0) continue; const k = (now - r.t0) / 900, n = NODE[r.node]; if (!n) continue; const [x, y] = camPoint(cam, n.x, n.y);
+    c.strokeStyle = r.col; c.lineWidth = 1.5; c.globalAlpha = 1 - k;
+    if (k < 0.4) { const d = 26 * (1 - k / 0.4); c.beginPath(); c.moveTo(x - d, y - d * 0.7); c.lineTo(x, y); c.lineTo(x + d, y - d * 0.7); c.stroke(); }
+    else { c.beginPath(); c.arc(x, y, 6 + (k - 0.4) * 50, 0, 7); c.stroke(); }
+    c.globalAlpha = 1;
+  }
+}
+function drawHUD(st, t) {
+  const g = GEO, rev = clamp(atRest ? N - 1 : st.reveal, -1, N - 1), small = g.small;
+  const dayShown = st.s.type === "chapter" && st.s.ch.i >= 0 ? Math.min(N - 1, st.s.ch.i) : Math.max(0, rev);
+  c.textBaseline = "alphabetic"; c.textAlign = "left"; c.fillStyle = COL.fg; c.font = `800 ${small ? 24 : 36}px ${FONT.display}`;
+  c.fillText(fmt(dayShown), g.mm.x + 4, small ? 30 : 42);
+  c.font = `${small ? 9.5 : 11}px ${FONT.mono}`; c.fillStyle = COL.muted;
+  const sec = sectionAt(t), chNow = CHAPTERS.find(ch => ch.n === sec.n);
+  const label = st.s.type === "chapter" ? (st.s.ch.n === 0 ? "OPENING" : st.s.outro ? "FINALE" : "CHAPTER " + st.s.ch.n) : chNow ? "CHAPTER " + sec.n + " · " + chNow.title.toUpperCase() : "";
+  c.fillText(atRest ? "THE WHOLE STORY SO FAR" : small ? label.split(" · ")[0] : label, g.mm.x + 6, small ? 45 : 60);
+  if (!atRest && st.s.type === "day") {
+    let x = g.mm.x + 6; const y = small ? 61 : 78;
+    c.font = `600 ${small ? 9.5 : 11}px ${FONT.mono}`; c.fillStyle = COL.muted; c.fillText("TODAY", x, y); x += c.measureText("TODAY  ").width;
+    for (const [k, v] of dayTopics(st.s.day).slice(0, small ? 2 : 4)) { const lab = (NODE[k] ? NODE[k].label : k) + " " + v; c.fillStyle = nodeColor(k); c.fillText(lab, x, y); x += c.measureText(lab + "   ").width; }
+  }
+  const so = rev < 0 ? 0 : sum(LANES.map(L => L.cum[rev])), pr = rev < 0 ? 0 : sum(LANES.map(L => L.mcum[rev])), rx = W - g.mm.x - 4;
+  c.textAlign = "right"; c.fillStyle = COL.fg; c.font = `800 ${small ? 20 : 30}px ${FONT.display}`; c.fillText(nf.format(so), rx, small ? 28 : 40);
+  c.fillStyle = COL.muted; c.font = `${small ? 9 : 11}px ${FONT.mono}`; c.fillText("COMMITS · " + nf.format(pr) + " PRS MERGED", rx, small ? 43 : 58); c.textAlign = "left";
+}
+function wrap(text, maxW) { const words = String(text).split(" "), lines = []; let line = "";
+  for (const w of words) { const tst = line ? line + " " + w : w; if (c.measureText(tst).width > maxW && line) { lines.push(line); line = w; } else line = tst; }
+  if (line) lines.push(line); return lines; }
+function drawCard(st) {
+  const g = GEO, ch = st.s.ch, f = st.frac, m = g.mm, small = g.small, a = f < 0.06 ? f / 0.06 : f > 0.94 ? (1 - f) / 0.06 : 1, gw = small ? W : m.x + m.w * 0.54;
+  const gr = small ? c.createLinearGradient(0, m.y, 0, m.y + m.h * 0.75) : c.createLinearGradient(0, 0, gw, 0);
+  gr.addColorStop(0, `rgba(16,14,27,${0.92 * a})`); gr.addColorStop(0.7, `rgba(16,14,27,${0.8 * a})`); gr.addColorStop(1, "rgba(16,14,27,0)");
+  c.fillStyle = gr; c.fillRect(0, small ? m.y - 4 : 0, gw, small ? m.h * 0.8 : H - g.st.h);
+  const x = m.x + (small ? 6 : 24), maxW = small ? m.w - 16 : Math.min(480, m.w * 0.45), slide = (1 - ease(clamp(f / 0.1))) * 18;
+  let y = m.y + (small ? 14 : m.h * 0.12);
+  c.globalAlpha = a; c.textAlign = "left"; c.textBaseline = "alphabetic";
+  c.font = `600 ${small ? 10 : 12}px ${FONT.mono}`; c.fillStyle = ch.n === 0 || ch === OUTRO ? COL.gold : COL.accent;
+  c.fillText((ch.n === 0 ? ch.kicker : ch === OUTRO ? "FINALE · " + ch.kicker : "CHAPTER " + ch.n + " · " + fmt(ch.i)).toUpperCase(), x + slide, y);
+  y += small ? 30 : 48; c.font = `800 ${small ? 25 : ch.n === 0 ? 50 : 42}px ${FONT.display}`; c.fillStyle = COL.fg;
+  for (const ln of wrap(ch.title, maxW)) { c.fillText(ln, x + slide * 1.6, y); y += small ? 27 : 44; }
+  y += small ? 4 : 6; c.font = `${small ? 12.5 : 15.5}px ${FONT.body}`; c.fillStyle = "#d6d0ea";
+  const body = wrap(ch.body, maxW); body.slice(0, Math.ceil(body.length * clamp((f - 0.05) / 0.2))).forEach(ln => { c.fillText(ln, x + slide * 2, y); y += small ? 18 : 23; });
+  c.fillStyle = "rgba(255,255,255,0.15)"; c.fillRect(x, y + 10, small ? 80 : 120, 2); c.fillStyle = COL.accent; c.fillRect(x, y + 10, (small ? 80 : 120) * f, 2);
+  c.globalAlpha = 1;
+}
+// the latest event's words, for the video, where nobody can read the page below
+function drawCaption(st, t) {
+  if (st.s.type !== "day") return;
+  let e = null; for (const x of EVENTS) { if (x.t <= t && t - x.t < 80) e = x; if (x.t > t) break; }
+  if (!e || !e.text) return;
+  const g = GEO, kd = KIND[e.kind] || { label: e.kind, color: COL.fg }, a = Math.min(1, (t - e.t) / 3, (80 - (t - e.t)) / 10), x0 = g.mm.x + 6, maxW = g.mm.w * 0.5, y0 = g.mm.y + g.mm.h - 50;
+  c.globalAlpha = a; c.font = `15px ${FONT.body}`; const lines = wrap(e.text, maxW).slice(0, 2);
+  c.fillStyle = "rgba(16,14,27,0.9)"; c.fillRect(x0 - 6, y0 - 22, maxW + 16, 26 + lines.length * 19); c.fillStyle = kd.color; c.fillRect(x0 - 6, y0 - 22, 4, 26 + lines.length * 19);
+  c.textAlign = "left"; c.textBaseline = "alphabetic"; c.font = `600 11px ${FONT.mono}`; c.fillStyle = kd.color; c.fillText(kd.label, x0 + 4, y0 - 6);
+  const lw = c.measureText(kd.label + "  ").width; c.font = `700 15px ${FONT.body}`; c.fillStyle = COL.fg; c.fillText(e.title, x0 + 4 + lw, y0 - 5);
+  c.font = `15px ${FONT.body}`; c.fillStyle = "#d6d0ea"; lines.forEach((ln, k) => c.fillText(ln, x0 + 4, y0 + 15 + k * 19)); c.globalAlpha = 1;
+}
+
+// ---------------- sound ----------------
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+let ac = null, master, revIn, dly, noiseBuf, FUZZ, live = [], BUS = {}, BAND = "orig";
+let playing = false, muted = false, t0 = 0, startTick = 0, nextTick = 0, timer = null, userBuf = null, userName = "", VTIME = null;
+const audioTime = () => VTIME ?? (ac ? ac.currentTime : 0);
+const vol = id => +$(id).value / 100;
+function initAudio(ctx) {
+  ac = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ac.destination);
+  master = ac.createGain(); master.gain.value = muted ? 0 : 0.85; master.connect(comp);
+  const len = ac.sampleRate * 2.6, ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.5); }
+  const conv = ac.createConvolver(); conv.buffer = ir; revIn = ac.createGain(); revIn.gain.value = 0.29; revIn.connect(conv); conv.connect(master);
+  dly = ac.createDelay(2); setEcho(); const fb = ac.createGain(); fb.gain.value = BAND === "rock" ? 0.18 : 0.3; const dlf = ac.createBiquadFilter(); dlf.type = "lowpass"; dlf.frequency.value = 2700;
+  dly.connect(dlf); dlf.connect(fb); fb.connect(dly); const dOut = ac.createGain(); dOut.gain.value = 0.5; dlf.connect(dOut); dOut.connect(master);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  FUZZ = new Float32Array(2048); for (let i = 0; i < 2048; i++) { const x = i / 1024 - 1; FUZZ[i] = Math.tanh(6.5 * x) / Math.tanh(6.5); }
+  for (const [name, id] of [["music", "musicVol"], ["data", "dataVol"]]) {
+    const dry = ac.createGain(), rev = ac.createGain(), echo = ac.createGain(); dry.connect(master); rev.connect(revIn); echo.connect(dly);
+    BUS[name] = { dry, rev, echo }; setBus(name, vol(id));
+  }
+}
+function setEcho() { if (dly) dly.delayTime.value = BAND === "rock" ? 0.11 : Math.min(1.9, TICK * 3); }
+function setBus(name, v) { const b = BUS[name]; if (b) for (const g of [b.dry, b.rev, b.echo]) g.gain.setValueAtTime(v, ac.currentTime); }
+function out(node, bus, wet = 0, echo = 0) { const b = BUS[bus]; node.connect(b.dry);
+  if (wet) { const s = ac.createGain(); s.gain.value = wet; node.connect(s); s.connect(b.rev); }
+  if (echo) { const s = ac.createGain(); s.gain.value = echo; node.connect(s); s.connect(b.echo); } }
+function osc(type, f, t, dur, det = 0) { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.start(t); o.stop(t + dur + 0.05); live.push({ src: o, end: t + dur + 0.05 }); return o; }
+function env(gn, t, a, peak, d) { gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); gn.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function noise(t, dur, type, freq, peak, bus = "data", wet = 0, q = 1) {
+  const s = ac.createBufferSource(); s.buffer = noiseBuf; s.start(t, Math.random()); s.stop(t + dur + 0.05); live.push({ src: s, end: t + dur + 0.05 });
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const gn = ac.createGain(); env(gn, t, 0.002, peak, dur); s.connect(f); f.connect(gn); out(gn, bus, wet);
+}
+function riser(t, dur, peak) {
+  const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t); s.stop(t + dur + 0.05); live.push({ src: s, end: t + dur + 0.05 });
+  const f = ac.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 2; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(7000, t + dur);
+  const gn = ac.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(peak, t + dur); gn.gain.linearRampToValueAtTime(0.0001, t + dur + 0.04); s.connect(f); f.connect(gn); out(gn, "data", 0.4);
+}
+function fuzz(notes, t, dur, v, bus, cutoff = 2600, wet = 0.25) {
+  const pre = ac.createGain(); pre.gain.value = 0.9; notes.forEach((m, k) => { for (const det of [-6, 6]) osc("sawtooth", mtof(m), t + k * 0.012, dur, det).connect(pre); });
+  const ws = ac.createWaveShaper(); ws.curve = FUZZ; ws.oversample = "2x"; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = cutoff;
+  const gn = ac.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(v, t + 0.008); gn.gain.exponentialRampToValueAtTime(v * 0.55, t + dur * 0.5); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  pre.connect(ws); ws.connect(f); f.connect(gn); out(gn, bus, wet, bus === "music" ? 0.25 : 0);
+}
+// --- the bands (music bus)
+function pad(notes, t, dur, cutoff, cutoffTo, v = 0.1) {
+  const f = ac.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.8; f.frequency.setValueAtTime(cutoff, t); if (cutoffTo) f.frequency.exponentialRampToValueAtTime(cutoffTo, t + dur);
+  const gn = ac.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(v, t + Math.min(0.5, dur / 3)); gn.gain.setValueAtTime(v, t + Math.max(0.3, dur - 0.25)); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.6);
+  f.connect(gn); out(gn, "music", 0.55);
+  for (const m of notes) for (const det of [-8, 8]) { const o = osc("sawtooth", mtof(m), t, dur + 0.7, det), vg = ac.createGain(); vg.gain.value = 0.14; o.connect(vg); vg.connect(f); }
+}
+function choir(notes, t, dur, v = 0.05) {
+  for (const m of notes) {
+    const o = osc("sawtooth", mtof(m), t, dur + 0.8), lfo = osc("sine", 5.2, t, dur + 0.8), lg = ac.createGain(); lg.gain.value = 7; lfo.connect(lg); lg.connect(o.detune);
+    const f1 = ac.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 420; f1.Q.value = 5; const f2 = ac.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 900; f2.Q.value = 6;
+    const gn = ac.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(v, t + 0.7); gn.gain.setValueAtTime(v, t + Math.max(0.8, dur)); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.8);
+    o.connect(f1); o.connect(f2); f1.connect(gn); f2.connect(gn); out(gn, "music", 0.8);
+  }
+}
+function guitar(m, t, vel, bright) {
+  const o = osc(bright ? "square" : "sawtooth", mtof(m), t, 0.4), o2 = osc("triangle", mtof(m) * 2, t, 0.25);
+  const f = ac.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 2; f.frequency.setValueAtTime(bright ? 4200 : 3000, t); f.frequency.exponentialRampToValueAtTime(bright ? 900 : 600, t + 0.3);
+  const gn = ac.createGain(); env(gn, t, 0.003, (bright ? 0.06 : 0.08) * vel, 0.35); const g2 = ac.createGain(); env(g2, t, 0.002, 0.03 * vel, 0.12);
+  o.connect(f); f.connect(gn); o2.connect(g2); out(gn, "music", 0.25, 0.4); out(g2, "music", 0.2);
+}
+function bass(m, t, vel, len = 0.2) {
+  const o = osc("sawtooth", mtof(m), t, len + 0.08), o2 = osc("sine", mtof(m), t, len + 0.08), f = ac.createBiquadFilter(); f.type = "lowpass";
+  f.frequency.setValueAtTime(1100, t); f.frequency.exponentialRampToValueAtTime(220, t + len); const gn = ac.createGain(); env(gn, t, 0.004, 0.22 * vel, len); o.connect(f); o2.connect(f); f.connect(gn); out(gn, "music");
+}
+function piano(notes, t, vel, dur = 0.5) {
+  for (const m of notes) { const o = osc("triangle", mtof(m), t, dur), o2 = osc("square", mtof(m) * 2, t, dur * 0.4), f = ac.createBiquadFilter(); f.type = "lowpass";
+    f.frequency.setValueAtTime(3800, t); f.frequency.exponentialRampToValueAtTime(900, t + dur); const gn = ac.createGain(); env(gn, t, 0.003, 0.045 * vel, dur); const g2 = ac.createGain(); env(g2, t, 0.002, 0.008 * vel, dur * 0.3);
+    o.connect(f); o2.connect(g2); g2.connect(f); f.connect(gn); out(gn, "music", 0.25); }
+}
+function organ(m, t, dur, vel) {
+  const o = osc("square", mtof(m), t, dur), o2 = osc("sine", mtof(m + 12), t, dur), lfo = osc("sine", 6, t, dur), lg = ac.createGain(); lg.gain.value = 9; lfo.connect(lg); lg.connect(o.detune);
+  const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; const gn = ac.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.045 * vel, t + 0.01);
+  gn.gain.setValueAtTime(0.045 * vel, t + dur * 0.8); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(f); o2.connect(f); f.connect(gn); out(gn, "music", 0.3, 0.3);
+}
+function leadGtr(m, t, dur, vel, bend) {
+  const o = osc("sawtooth", mtof(m), t, dur), o2 = osc("sawtooth", mtof(m), t, dur, 9);
+  if (bend) for (const x of [o, o2]) { x.frequency.setValueAtTime(mtof(m - 2), t); x.frequency.exponentialRampToValueAtTime(mtof(m), t + 0.09); }
+  const pre = ac.createGain(); pre.gain.value = 1.4; const ws = ac.createWaveShaper(); ws.curve = FUZZ; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 3400;
+  const gn = ac.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.05 * vel, t + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(pre); o2.connect(pre); pre.connect(ws); ws.connect(f); f.connect(gn); out(gn, "music", 0.3, 0.35);
+}
+function bell(m, t, vel, dec = 1.4, bus = "music") {
+  const car = osc("sine", mtof(m), t, dec), mod = osc("sine", mtof(m) * 3.5, t, dec), mg = ac.createGain(); mg.gain.setValueAtTime(mtof(m) * 2, t); mg.gain.exponentialRampToValueAtTime(1, t + dec); mod.connect(mg); mg.connect(car.frequency);
+  const gn = ac.createGain(); env(gn, t, 0.003, 0.09 * vel, dec); car.connect(gn); out(gn, bus, 0.7);
+}
+// --- the kit (data bus): one drum per part of the code
+function kick(t, vel, boom) { const o = osc("sine", 130, t, boom ? 0.6 : 0.3); o.frequency.setValueAtTime(boom ? 120 : 145, t); o.frequency.exponentialRampToValueAtTime(boom ? 38 : 45, t + (boom ? 0.35 : 0.15));
+  const gn = ac.createGain(); env(gn, t, 0.002, 0.55 * vel, boom ? 0.55 : 0.28); o.connect(gn); out(gn, "data"); if (!VTIME) { kicks.push(t); if (kicks.length > 64) kicks.shift(); } }
+const hat = (t, v) => noise(t, 0.035 + 0.02 * v, "highpass", 8000, 0.05 * v);
+const shaker = (t, v) => noise(t, 0.07, "bandpass", 5500, 0.035 * v, "data", 0, 1.5);
+function snare(t, v) { noise(t, 0.16, "bandpass", 1900, 0.2 * v, "data", 0.25); const o = osc("triangle", 190, t, 0.1), gn = ac.createGain(); env(gn, t, 0.002, 0.12 * v, 0.09); o.connect(gn); out(gn, "data"); }
+function clap(t, v) { [0, 0.011, 0.023].forEach(d => noise(t + d, 0.03, "bandpass", 1300, 0.13 * v, "data", 0, 2)); noise(t + 0.03, 0.14, "bandpass", 1300, 0.09 * v, "data", 0.3, 2); }
+function tom(t, m, v) { const o = osc("sine", mtof(m), t, 0.3); o.frequency.exponentialRampToValueAtTime(mtof(m) * 0.6, t + 0.25); const gn = ac.createGain(); env(gn, t, 0.002, 0.32 * v, 0.26); o.connect(gn); out(gn, "data", 0.2); }
+function ride(t, v) { const pre = ac.createGain(); [1, 1.483, 1.932, 2.546].forEach(r => osc("square", 410 * r, t, 0.6).connect(pre)); const f = ac.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 6000;
+  const gn = ac.createGain(); env(gn, t, 0.002, 0.03 * v, 0.55); pre.connect(f); f.connect(gn); out(gn, "data", 0.3); }
+function cowbell(t, v) { const pre = ac.createGain(); osc("square", 545, t, 0.25).connect(pre); osc("square", 815, t, 0.25).connect(pre); const f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 800; f.Q.value = 3;
+  const gn = ac.createGain(); env(gn, t, 0.002, 0.07 * v, 0.22); pre.connect(f); f.connect(gn); out(gn, "data", 0.15); }
+function tamb(t, v) { noise(t, 0.12, "bandpass", 9000, 0.05 * v, "data", 0.1, 3); noise(t + 0.03, 0.08, "bandpass", 7000, 0.03 * v, "data", 0, 3); }
+const stick = (t, v = 1) => { const o = osc("square", 2500, t, 0.02), gn = ac.createGain(); env(gn, t, 0.001, 0.08 * v, 0.03); o.connect(gn); out(gn, "data"); };
+const crash = (t, v = 1) => noise(t, 1.8, "highpass", 5200, 0.13 * v, "data", 0.6);
+function sub(t, v = 1, dur = 1.8) { const o = osc("sine", 80, t, dur); o.frequency.setValueAtTime(85, t); o.frequency.exponentialRampToValueAtTime(28, t + dur * 0.9); const gn = ac.createGain(); env(gn, t, 0.005, 0.6 * v, dur); o.connect(gn); out(gn, "data"); }
+// --- events (data bus): big moments sound big
+function impact(t, root) { sub(t, 1, 2.2); crash(t, 1.4); kick(t, 1, true); fuzz([root, root + 7, root + 12, root + 19], t, 2.4, 0.17, "data"); noise(t, 0.09, "lowpass", 260, 0.7); }
+function powerDown(t) { const o = osc("sawtooth", 600, t, 1.2); o.frequency.setValueAtTime(600, t); o.frequency.exponentialRampToValueAtTime(45, t + 1.1);
+  const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.1); const gn = ac.createGain(); env(gn, t, 0.01, 0.12, 1.1); o.connect(f); f.connect(gn); out(gn, "data", 0.5); }
+function eventSound(e, t, root) {
+  const k = e.kind;
+  if (k === "security") { fuzz([root - 12, root - 6], t, 0.7, 0.13, "data", 2200); snare(t, 1); crash(t, 0.6);
+    for (const j of [0, 1]) { const o = osc("square", 880, t + j * 0.2, 0.18); o.frequency.linearRampToValueAtTime(660, t + j * 0.2 + 0.17); const gn = ac.createGain(); env(gn, t + j * 0.2, 0.005, 0.03, 0.17); o.connect(gn); out(gn, "data", 0.4); } }
+  else if (k === "cloud") { bell(root + 36, t, 1, 1.6, "data"); bell(root + 43, t + TICK, 0.7, 1.4, "data"); crash(t, 0.6); fuzz([root, root + 7, root + 12], t, 0.5, 0.08, "data", 3600); }
+  else if (k === "feature" || k === "release") { const o = osc("sawtooth", mtof(root + 12), t, 0.5); o.frequency.exponentialRampToValueAtTime(mtof(root + 24), t + 0.28);
+    const pre = ac.createGain(); pre.gain.value = 1.2; const ws = ac.createWaveShaper(); ws.curve = FUZZ; const gn = ac.createGain(); env(gn, t, 0.01, 0.06, 0.5); o.connect(pre); pre.connect(ws); ws.connect(gn); out(gn, "data", 0.4);
+    fuzz([root + 12, root + 19, root + 24], t + 0.3, 0.6, 0.09, "data", 3400); crash(t + 0.3, 0.5); }
+  else if (k === "leave") { powerDown(t); fuzz([root - 12, root - 5], t, 1.0, 0.1, "data", 1400); }
+  else { fuzz([root, root + 7, root + 12], t, e.count ? 0.9 : 0.5, e.count ? 0.12 : 0.08, "data", 3200); crash(t, e.count ? 0.9 : 0.4); if (e.count) sub(t, 0.6, 1); }
+}
+function mergeGlide(t, m) {
+  for (const from of [m - 5, m + 7]) { const o = osc("triangle", mtof(from), t, 0.38); o.frequency.setValueAtTime(mtof(from), t); o.frequency.exponentialRampToValueAtTime(mtof(m), t + 0.13);
+    const gn = ac.createGain(); env(gn, t, 0.006, 0.065, 0.34); o.connect(gn); out(gn, "data", 0.35); }
+  const s = osc("sine", mtof(m + 12), t + 0.13, 0.3), g2 = ac.createGain(); env(g2, t + 0.13, 0.004, 0.03, 0.28); s.connect(g2); out(g2, "data", 0.5);
+}
+const birthsAt = {}, deathsAt = {}, evAt = {};
+for (const n of NODES) { if (n.bornT > 0 && n.highlight) (birthsAt[n.bornT] ||= []).push(n); if (n.diedT !== Infinity) (deathsAt[n.diedT] ||= []).push(n); }
+for (const e of EVENTS) (evAt[e.t] ||= []).push(e);
+const sinceChapter = T => { let e = -1e9; for (const s of SECTIONS) if (s.end <= T) e = s.end; return T - e; };
+const BLUES = [0, 3, 5, 6, 7, 10, 12, 15, 17], BOOGIE = [7, 7, 9, 9, 10, 10, 9, 9], WALK8 = [0, 4, 7, 9, 10, 9, 7, 4], WALK4 = [0, 4, 7, 9];
+const sched = {};
+function scheduleTick(T, tRaw) {
+  if (T >= TOTAL) return;
+  const seg = SEG[segAt[T]], lt = T - seg.start, s = sectionAt(T), b = T % 16, band = !userBuf, rock = BAND === "rock";
+  const bar = Math.floor((T - s.tick) / 16), key = rockKey(s.n), deg = TWELVE_BAR[bar % 12], root = key + deg;
+  const [okey, opn] = origKey(s.n), oprog = P[opn], och = oprog[bar % 4];
+  const tones = (lo, hi) => { const r = []; for (let o = -3; o <= 4; o++) for (const iv of och) { const m = okey + iv + 12 * o; if (m >= lo && m <= hi) r.push(m); } return r.sort((a, b) => a - b); };
+  const t = tRaw + (rock && b % 4 === 2 ? TICK * 0.3 : 0), evRoot = rock ? key + 12 + deg : okey - 12 + och[0];
+  (birthsAt[T] || []).forEach((n, k) => { bell((rock ? key + 43 : okey + 24 + och[1]), t + k * TICK * 2, 1, 1.6, "data"); bell((rock ? key + 50 : okey + 31 + och[1]), t + k * TICK * 2 + TICK, 0.7, 1.4, "data"); });
+  (deathsAt[T] || []).forEach((n, k) => powerDown(t + k * 0.3));
+  (evAt[T] || []).forEach(e => eventSound(e, t, evRoot));
+  if (seg.type === "chapter") {
+    const total = seg.ticks, outro = seg.outro, intro = seg.ch.n === 0;
+    if (lt === 0 && !intro) impact(t, rock ? key + 12 : okey - 12);
+    if (band && rock) {
+      if (!outro && b === 0 && lt < total - 16) { fuzz([key + 12, key + 19, key + 24], t, 0.32, 0.09, "music", 3000); bass(key, t, 0.9, 0.3); piano([key + 24, key + 28, key + 31, key + 34], t, 0.9, 0.35); }
+      if (outro && lt < 32 && lt % 2 === 0) fuzz([key + 12, key + 16, key + 19, key + 22], t, TICK * 1.8, 0.08, "music", 3200);
+      if (outro && lt === 32) piano([key + 24, key + 28, key + 31, key + 36], t, 1, 3);
+      if (outro && lt === 48) [0, 4, 7, 12].forEach((iv, k) => bell(key + 36 + iv, t + k * TICK, 0.8, 2.5));
+    } else if (band) {
+      const r0 = okey + oprog[0][0], third = oprog[0][1];
+      if (lt === 0) {
+        pad(oprog[0].map(iv => okey - 12 + iv).concat([r0 - 24]), t, total * TICK - 0.3, 300, outro ? 1600 : 3200, 0.1);
+        choir(oprog[0].map(iv => okey + iv), t + (intro ? 0 : 0.6), total * TICK * 0.5, 0.045);
+        [[4, 0], [7, 7], [10, 12], [12, third + 12], [16, 7]].forEach(([dt, iv]) => bell(r0 + 12 + iv, t + dt * TICK, 0.9, 2.2));
+        if (outro) [[40, 12], [43, 19], [46, 24], [48, 12 + third + 12]].forEach(([dt, iv]) => bell(r0 + iv, t + dt * TICK, 0.8, 2.8));
+      }
+      if (!outro && lt === 32) [[0, 12], [3, 12 + third], [6, 19], [10, 24]].forEach(([dt, iv]) => bell(okey + iv, t + dt * TICK, 0.7, 1.8));
+    }
+    if (!outro) {
+      if (lt === 16) riser(t, (total - 16) * TICK, 0.07);
+      if (intro && lt >= total - 16 && lt % 4 === 0) stick(t, 1);
+      if (!intro && lt >= total - 8 && lt % 2 === 0) tom(t, key + 4 - (lt - total + 8) * 1.5, 0.6 + (lt - total + 8) / 16);
+      if (!intro && lt >= total - 4) snare(t, 0.4 + (lt - total + 4) * 0.15);
+    } else if (lt === 32) { const R = rock ? key : okey - 24; fuzz([R, R + 7, R + 12, R + (rock ? 16 : 15), R + 19], t, 4, 0.16, "data"); sub(t, 1, 3); crash(t, 1.5); kick(t, 1, true); }
+    return;
+  }
+  const day = seg.day, inten = week[day] / WMAX, prev = SEG[segAt[T] - 1], drop = lt === 0 && prev && prev.type === "chapter", a = LANES[LEAD].day[day], cd = !!customDay(day);
+  if (drop && prev.ch.n !== 0) { crash(t, 1); kick(t, 1); }
+  if (band && rock) {
+    const level = sinceChapter(T) < 32 || inten > 0.45 ? 2 : inten > 0.08 ? 1 : 0, e8 = b / 2, eighth = b % 2 === 0;
+    if (level >= 1 && eighth) fuzz([root + 12, root + 12 + BOOGIE[e8]], t, TICK * 1.7, level === 2 ? 0.055 : 0.035, "music", level === 2 ? 1800 : 1200, 0.15);
+    if (level === 2 && eighth) bass(root + WALK8[e8], t, 0.8); else if (level === 1 && b % 4 === 0) bass(root + WALK4[b / 4], t, 0.7, 0.3); else if (level === 0 && (b === 0 || b === 8)) bass(root + (b === 8 ? 7 : 0), t, 0.55, 0.6);
+    if (level === 2 && (b === 4 || b === 12)) piano([root + 24, root + 28, root + 31, root + 34], t, 0.8, 0.25); else if (b === 0) piano([root + 24, root + 28, root + 31, root + 34], t, level ? 0.6 : 0.45, level ? 0.5 : 1);
+    if (a && level >= 1) { const rate = a >= 15 ? 2 : a >= 5 ? 4 : 8;
+      if (b % rate === 0) { const r = hash(day, T); sched.leadIdx = clamp((sched.leadIdx ?? 4) + Math.floor(r * 5) - 2, 0, BLUES.length - 1);
+        const m = key + 24 + BLUES[sched.leadIdx], v = 0.5 + 0.5 * Math.min(1, a / 30); if (cd) organ(m, t, TICK * rate * 0.9, v); else leadGtr(m, t, TICK * rate * 0.95, v, r > 0.7); } }
+  } else if (band) {
+    const loud = sinceChapter(T) < 32 || inten > 0.6, r0 = okey - 24 + och[0];
+    if (b === 0 || drop) pad(och.map(iv => okey - 12 + iv), t, (16 - b) * TICK, 350 + 2400 * Math.min(1, inten * 1.4), 0, 0.07);
+    if ((b === 0 || drop) && (inten > 0.3 || loud)) choir([okey + och[0], okey + och[2]], t, (16 - b) * TICK, 0.03);
+    if (loud) { if (b % 2 === 0) { bass(r0 + (b % 8 === 6 ? 12 : 0), t, 0.75); fuzz([r0 + 12, r0 + 19], t, TICK * 1.6, 0.05, "music", 1100, 0.15); } }
+    else if (b === 0) bass(r0, t, 0.5, 1.2); else if (b === 8 && inten > 0.15) bass(r0, t, 0.45, 0.8);
+    if (a) { const rate = a < 5 ? 4 : a < 15 ? 2 : 1;
+      if (T % rate === 0) { const lad = tones(okey - 2, okey + 26), pat = [0, 2, 1, 3, 2, 4, 3, 1], lift = Math.min(3, Math.floor(Math.log2(1 + a) / 2));
+        guitar(lad[Math.min(lad.length - 1, pat[(T / rate) % 8 | 0] + lift)], t, 0.4 + 0.6 * Math.min(1, Math.log2(1 + a) / 6), cd); } }
+  }
+  const hits = drumPlan(day)[lt];
+  if (hits) for (const h of hits) {
+    const v = 0.5 + 0.5 * Math.min(1, h.cnt / 4), flam = h.cnt >= 3 ? 0.022 : 0;
+    const play = tt => { if (h.v === "kick") kick(tt, v, cd); else if (h.v === "hat") hat(tt, v); else if (h.v === "snare") snare(tt, v); else if (h.v === "clap") clap(tt, v);
+      else if (h.v === "shaker") shaker(tt, v); else if (h.v === "tom") tom(tt, key + 7 - (T % 8), v); else if (h.v === "ride") ride(tt, v); else if (h.v === "cowbell") cowbell(tt, v); else if (h.v === "tamb") tamb(tt, v); };
+    play(t); if (flam) play(t + flam);
+  }
+  const mg = Math.min(dayMerges[day], 6), lad = rock ? [0, 4, 7, 12, 16, 19].map(iv => key + 24 + iv) : tones(okey + 7, okey + 31);
+  for (let k = 0; k < mg; k++) if (Math.floor(k * seg.ticks / mg) === lt) mergeGlide(t + TICK / 2 + (k % 2) * 0.04, lad[(day + k) % lad.length]);
+}
+function scheduler() {
+  while (nextTick < TOTAL && t0 + (nextTick - startTick) * TICK < ac.currentTime + 0.15) { scheduleTick(nextTick, Math.max(ac.currentTime, t0 + (nextTick - startTick) * TICK)); nextTick++; }
+  live = live.filter(v => v.end > ac.currentTime);
+}
+function silence() { for (const v of live) { try { v.src.stop(); } catch (e) {} } live = []; }
+
+// ---------------- transport ----------------
+const playBtn = $("playBtn"), bigPlay = $("bigPlay"), scrub = $("scrub"), timeLbl = $("timeLbl"), muteBtn = $("muteBtn"), skipBtn = $("skipBtn");
+const nowChip = $("nowChip"), nowTitle = $("nowTitle"), nowText = $("nowText");
+scrub.max = TOTAL - 1; scrub.value = TOTAL - 1;
+const showTime = t => { timeLbl.textContent = mmss(t) + " / " + mmss(TOTAL); };
+showTime(TOTAL);
+let lastSeg = -1, lastReveal = N - 1, msShown = -1;
+function say(chip, color, title, text) { nowChip.textContent = chip; nowChip.style.color = color; nowTitle.textContent = title; nowText.textContent = text; }
+function onSeg(k) {
+  const s = SEG[k]; if (s.type !== "chapter") return;
+  say(s.ch.n === 0 ? "Opening" : s.outro ? "Finale" : "Chapter " + s.ch.n + " · " + fmtShort(s.ch.i), s.ch.n === 0 || s.outro ? COL.gold : COL.accent, s.ch.title, s.ch.body);
+  const idx = chSegs.indexOf(s); chList.querySelectorAll("li").forEach((li, j) => li.classList.toggle("current", j === idx));
+}
+function startAt(tick) {
+  if (!ac) initAudio();
+  silence(); if (ac.state === "suspended") ac.resume();
+  atRest = false; sparks = []; rings = [];
+  startTick = Math.floor(clamp(tick, 0, TOTAL - 1)); nextTick = startTick; t0 = ac.currentTime + 0.08;
+  if (userBuf) { const src = ac.createBufferSource(); src.buffer = userBuf; src.loop = !$("fitTrack").checked; src.connect(BUS.music.dry);
+    const off = startTick * TICK; src.start(t0, src.loop ? off % userBuf.duration : Math.min(userBuf.duration - 0.01, off)); live.push({ src, end: Infinity }); }
+  lastReveal = stateAt(startTick).reveal; lastSeg = -1; msShown = EVENTS.filter(m => m.t < startTick).length - 1;
+  playing = true; clearInterval(timer); timer = setInterval(scheduler, 25); scheduler(); ui();
+}
+function pause() { playing = false; clearInterval(timer); timer = null; if (ac) { silence(); ac.suspend(); } ui(); }
+function curTick() { return playing ? startTick + Math.max(0, ac.currentTime - t0) / TICK : lastT; }
+function ui() {
+  const ended = !atRest && !playing && lastT >= TOTAL - 1;
+  playBtn.textContent = playing ? "❚❚ Pause" : ended ? "▶ Again" : "▶ Play";
+  bigPlay.hidden = playing || (!atRest && !ended);
+  $("bigLabel").textContent = ended ? "Play it again" : "Play the film · " + mmss(TOTAL);
+}
+function setTick(v) { const was = playing ? curTick() : null; TICK = v; setEcho(); renderChapters(); ui(); showTime(was ?? lastT); if (was != null) startAt(was); }
+playBtn.onclick = bigPlay.onclick = () => { if (playing) return pause(); if (atRest || lastT >= TOTAL - 1) return startAt(0); startAt(lastT); };
+skipBtn.onclick = () => {
+  const t = playing ? curTick() : (atRest ? 0 : lastT), cur = SEG[segAt[Math.floor(clamp(t, 0, TOTAL - 1))]], nx = chSegs.find(s => s.start > t + 0.5);
+  const target = cur.type === "chapter" && !cur.outro ? cur.start + cur.ticks : nx ? nx.start : null; if (target != null) startAt(target);
+};
+scrub.oninput = () => { const t = +scrub.value; if (playing) startAt(t); else { atRest = false; lastT = t; lastReveal = stateAt(t).reveal; ui(); showTime(t); } };
+muteBtn.onclick = () => { muted = !muted; muteBtn.setAttribute("aria-pressed", muted); muteBtn.textContent = muted ? "🔇 Sound off" : "🔊 Sound on"; if (master) master.gain.setTargetAtTime(muted ? 0 : 0.85, ac.currentTime, 0.05); };
+$("bandSel").onchange = e => { BAND = e.target.value; setEcho(); if (playing) startAt(curTick()); };
+$("musicVol").oninput = () => setBus("music", vol("musicVol"));
+$("dataVol").oninput = () => setBus("data", vol("dataVol"));
+function applyTrack() { const fit = $("fitTrack").checked; setTick(fit ? userBuf.duration / TOTAL : DEFAULT_TICK);
+  $("trackName").textContent = userName + (fit ? " · the film now runs " + mmss(TOTAL) : " · loops under the " + mmss(TOTAL) + " film"); }
+$("trackFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; if (!ac) initAudio();
+  try { userBuf = await ac.decodeAudioData(await f.arrayBuffer()); } catch { userBuf = null; $("trackName").textContent = "That file could not be played. Try an MP3, M4A or WAV."; return; }
+  userName = f.name; $("trackClear").hidden = false; $("fitWrap").hidden = false; applyTrack(); e.target.value = "";
+};
+$("fitTrack").onchange = () => { if (userBuf) applyTrack(); };
+$("trackClear").onclick = () => { userBuf = null; userName = ""; $("trackName").textContent = ""; $("trackClear").hidden = true; $("fitWrap").hidden = true; setTick(DEFAULT_TICK); };
+chList.addEventListener("click", e => { const b = e.target.closest("button[data-t]"); if (b) startAt(+b.dataset.t); });
+document.addEventListener("keydown", e => { if (e.target.closest("input,select")) return;
+  if (e.code === "Space" && !e.target.closest("button")) { e.preventDefault(); playBtn.click(); }
+  if (e.code === "ArrowRight" && !atRest) { e.preventDefault(); skipBtn.click(); } });
+function frame() {
+  const now = NOW();
+  if (playing) {
+    let t = curTick();
+    if (t >= TOTAL) { t = TOTAL - 0.001; playing = false; clearInterval(timer); timer = null; lastT = TOTAL - 1; ui(); }
+    const st = stateAt(t), k = segAt[Math.floor(t)];
+    if (k !== lastSeg) { lastSeg = k; onSeg(k); }
+    if (st.reveal > lastReveal) { const durMs = (st.s.type === "day" ? st.s.ticks : 4) * TICK * 1000; for (let i = Math.max(lastReveal + 1, st.reveal - 3); i <= st.reveal; i++) spawnDay(i, durMs, t); lastReveal = st.reveal; }
+    while (msShown + 1 < EVENTS.length && EVENTS[msShown + 1].t <= t) { msShown++; const m = EVENTS[msShown]; const kd = KIND[m.kind] || { label: m.kind, color: COL.fg };
+      if (st.s.type !== "chapter") say(kd.label.charAt(0) + kd.label.slice(1).toLowerCase() + " · " + fmtShort(m.i), kd.color, m.title, m.text); }
+    scrub.value = Math.floor(t); showTime(t); draw(t, now);
+  } else draw(atRest ? TOTAL - 1 : lastT, now);
+  requestAnimationFrame(frame);
+}
+ui();
+
+// ---------------- the video renderer's handle ----------------
+// git-score --video drives these from headless Chromium: frames on a virtual clock, audio rendered offline.
+window.__gitScore = {
+  duration: () => TOTAL * TICK,
+  setBand(b) { BAND = b; },
+  setup(width, height) { W = width; H = height; const dpr = window.devicePixelRatio || 1; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0); layout(); lastReveal = -1; return { w: cv.width, h: cv.height }; },
+  renderFrame(sec, rest) {
+    VCLOCK = sec * 1000; VTIME = sec;
+    const t = Math.min(TOTAL - 0.001, sec / TICK), st = stateAt(t);
+    atRest = !!rest; playing = !rest;
+    if (!rest && st.reveal > lastReveal) { const durMs = (st.s.type === "day" ? st.s.ticks : 4) * TICK * 1000; for (let i = Math.max(lastReveal + 1, st.reveal - 3); i <= st.reveal; i++) spawnDay(i, durMs, t); lastReveal = st.reveal; }
+    draw(rest ? TOTAL - 1 : t, VCLOCK);
+    if (!rest) drawCaption(st, t);
+    return cv.toDataURL("image/jpeg", 0.9);
+  },
+  // the kick drum's times, so the centre of the map pulses with it in the video too
+  prepareKicks() { kicks = []; for (let T = 0; T < TOTAL; T++) { const s = SEG[segAt[T]]; if (s.type !== "day") continue; const h = drumPlan(s.day)[T - s.start]; if (h && h.some(x => x.v === "kick")) kicks.push(T * TICK + (BAND === "rock" && T % 4 === 2 ? TICK * 0.3 : 0)); } },
+  async renderAudio(start, length, sampleRate) {
+    const off = new OfflineAudioContext(2, Math.ceil(length * sampleRate), sampleRate);
+    const keepKicks = kicks; VTIME = -1; initAudio(off); live = [];
+    for (let T = Math.floor(start / TICK); T < TOTAL && T * TICK < start + length - 12; T++) { const t = T * TICK - start; if (t >= 0) scheduleTick(T, t); }
+    live = []; kicks = keepKicks;
+    const buf = await off.startRendering(), n = buf.length, pcm = new Int16Array(n * 2), l = buf.getChannelData(0), r = buf.getChannelData(1);
+    for (let i = 0; i < n; i++) { pcm[2 * i] = clamp(l[i], -1, 1) * 32767; pcm[2 * i + 1] = clamp(r[i], -1, 1) * 32767; }
+    let s = ""; const u8 = new Uint8Array(pcm.buffer); for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+};
+if (!VIDEO) { document.fonts?.ready.then(() => draw(lastT)); requestAnimationFrame(frame); }
+</script>
+</body>
+</html>
