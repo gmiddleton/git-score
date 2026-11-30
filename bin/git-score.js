@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// git-score: turn git history into an animated film with music. Works offline.
+import { parseArgs } from "node:util";
+import { readFileSync, writeFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import YAML from "yaml";
+import { buildScore } from "../src/build-data.js";
+import { renderHtml } from "../src/render-html.js";
+import { isShallow } from "../src/ingest.js";
+
+const HELP = `git-score: turn git history into an animated film with music.
+
+Usage: git-score [repo ...] [options]
+
+  repo                 one or more git repositories (default: the config's repos, else .)
+  -c, --config FILE    a score.yaml with the story: topics, events, chapters, eras
+  -o, --out FILE       the HTML to write (default: score.html)
+      --video FILE     also render an MP4 (needs Playwright with Chromium, and ffmpeg)
+      --band NAME      the video's band: original (default) or rock
+      --fps N          video frames per second (default 30)
+      --from DATE      leave out commits before YYYY-MM-DD
+      --until DATE     leave out commits after YYYY-MM-DD
+      --title TEXT     the film's title
+      --json FILE      also write the score's data as JSON
+      --chromium PATH  a Chromium to use for --video
+  -h, --help           this help
+
+Everything runs on your machine: git is read locally and nothing is uploaded.`;
+
+function fail(msg) { process.stderr.write(`git-score: ${msg}\n`); process.exit(1); }
+
+export function loadConfig(file) {
+  if (!file) return { config: {}, base: process.cwd() };
+  const text = readFileSync(file, "utf8");
+  const config = /\.json$/i.test(file) ? JSON.parse(text) : YAML.parse(text) || {};
+  return { config, base: path.dirname(path.resolve(file)) };
+}
+
+// repos named on the command line win; otherwise the config's, relative to the config file
+export function resolveRepos(args, config, base) {
+  if (args.length) return args.map(p => ({ path: path.resolve(p) }));
+  if (config.repos?.length) return config.repos.map(r => (typeof r === "string" ? { path: path.resolve(base, r) } : { ...r, path: path.resolve(base, r.path) }));
+  return [{ path: process.cwd() }];
+}
+
+async function main() {
+  let parsed;
+  try {
+    parsed = parseArgs({ allowPositionals: true, options: {
+      config: { type: "string", short: "c" }, out: { type: "string", short: "o", default: "score.html" }, video: { type: "string" }, band: { type: "string", default: "original" },
+      fps: { type: "string", default: "30" }, from: { type: "string" }, until: { type: "string" }, title: { type: "string" }, json: { type: "string" }, chromium: { type: "string" },
+      help: { type: "boolean", short: "h" } } });
+  } catch (e) { fail(e.message + "\n\n" + HELP); }
+  const { values: o, positionals } = parsed;
+  if (o.help) { process.stdout.write(HELP + "\n"); return; }
+  for (const d of [o.from, o.until]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) fail(`dates are YYYY-MM-DD, not "${d}"`);
+  if (!["original", "rock"].includes(o.band)) fail(`--band is original or rock, not "${o.band}"`);
+
+  const { config, base } = loadConfig(o.config);
+  if (o.title) config.title = o.title;
+  const repos = resolveRepos(positionals, config, base);
+  for (const r of repos) {
+    try { if (isShallow(r.path)) process.stderr.write(`git-score: ${r.path} is a shallow clone, so its early history is missing (git fetch --unshallow fixes that)\n`); }
+    catch { fail(`${r.path} is not a git repository`); }
+  }
+  const score = buildScore(repos, config, { from: o.from, until: o.until });
+  const html = renderHtml(score);
+  writeFileSync(o.out, html);
+  process.stdout.write(`Wrote ${o.out}: ${score.totals.commits.toLocaleString("en-GB")} commits, ${score.totals.prs.toLocaleString("en-GB")} pull requests, ${score.chapters.length} chapters, ${score.events.length} events over ${score.meta.days} days.\n`);
+  if (o.json) writeFileSync(o.json, JSON.stringify(score, null, 1));
+  if (o.video) {
+    const { renderVideo } = await import("../src/video.js");
+    await renderVideo(html, o.video, { band: o.band === "rock" ? "rock" : "orig", fps: +o.fps || 30, chromium: o.chromium, log: m => process.stdout.write(m + "\n") });
+    process.stdout.write(`Wrote ${o.video}.\n`);
+  }
+}
+
+// run only when called as a command (npm's bin link included), not when a test imports it
+const invoked = (() => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })();
+if (invoked) {
+  main().catch(e => fail(e.message));
+}
