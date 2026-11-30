@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeRepo } from "./helpers.js";
-import { loadPlaywright } from "../src/video.js";
+import { loadPlaywright, openPlayer } from "../src/video.js";
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "git-score.js");
 const has = cmd => { try { execFileSync(cmd, ["-version"], { stdio: "ignore" }); return true; } catch { return false; } };
@@ -84,5 +84,22 @@ test("the page's MIDI button plays the song in time with the film", { skip, time
     await page.click("#trackClear");
     assert.ok(Math.abs(await page.evaluate(() => TICK) - 60 / 112 / 4) < 1e-9, "removing the song brings back the normal pace");
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("the video renderer draws a spark for each commit", { skip, timeout: 120000 }, async () => {
+  const r = makeRepo("acme-shop");
+  for (let d = 1; d <= 9; d++) for (let k = 0; k < 4; k++) r.commit(`2026-03-0${d}`, "feat(cart): step " + d, ["src/cart/a.ts"]);
+  const dir = path.join(r.dir, ".."), html = path.join(dir, "page.html");
+  execFileSync("node", [BIN, r.dir, "-o", html], { encoding: "utf8", cwd: dir });
+  const { browser, page } = await openPlayer(readFileSync(html, "utf8"), { chromium: process.env.GIT_SCORE_CHROMIUM, width: 1280, height: 720, scale: 1, band: "orig" });
+  try {
+    await page.evaluate(() => window.__gitScore.renderAudio(0, 14, 8000));   // as a real render does, sound first
+    await page.evaluate(() => window.__gitScore.setup(1280, 720));
+    const day3 = await page.evaluate(() => dayStart[2] * TICK);
+    let most = 0;
+    for (let f = 0; f <= Math.ceil((day3 + 1.5) * 30); f++) most = Math.max(most, await page.evaluate(sec => { window.__gitScore.renderFrame(sec, false);
+      return sparks.filter(s => sec * 1000 >= s.t0 && sec * 1000 < s.t0 + s.dur).length; }, f / 30));
+    assert.ok(most >= 3, `sparks in flight at once: ${most}`);
   } finally { await browser.close(); }
 });

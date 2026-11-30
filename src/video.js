@@ -21,7 +21,11 @@ export async function loadPlaywright() {
   throw new Error("Playwright is needed for --video: npm install playwright && npx playwright install chromium");
 }
 
-async function openPlayer(html, { chromium: exe, width, height, scale, band }) {
+// The page in video mode: the flag goes in ahead of the player's script. (Playwright's
+// addInitScript does not run for setContent, which is how this once went unnoticed.)
+export const videoHtml = html => html.replace("<head>", "<head><script>window.__VIDEO__ = true;</script>");
+
+export async function openPlayer(html, { chromium: exe, width, height, scale, band }) {
   const playwright = await loadPlaywright();
   // --chromium, or GIT_SCORE_CHROMIUM, points at a Chromium already installed; otherwise Playwright's own
   const path = exe || process.env.GIT_SCORE_CHROMIUM;
@@ -29,8 +33,9 @@ async function openPlayer(html, { chromium: exe, width, height, scale, band }) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.addInitScript(() => { window.__VIDEO__ = true; });
-  await page.setContent(html);
+  await page.setContent(videoHtml(html));
+  // without video mode the page runs its own animation loop alongside the renderer, and the two fight
+  if (!(await page.evaluate(() => VIDEO))) throw new Error("The player did not start in video mode");
   await page.evaluate(b => window.__gitScore.setBand(b), band);
   if (errors.length) throw new Error("The player failed to start: " + errors[0]);
   return { browser, page, errors };

@@ -349,7 +349,7 @@ function spawnDay(i, durMs, t) {
     // a topic that has not appeared yet sends its sparks to its branch, or to the centre
     if (!n || n.bornT > t) id = n && NODE[n.parent] && NODE[n.parent].bornT <= t ? n.parent : "core";
     const col = cd || nodeColor(id);
-    for (let j = 0; j < Math.min(v, many); j++) sparks.push({ day: i, oy: rnd() - 0.5, node: id, t0: now + rnd() * durMs * 0.85, dur: 650 + rnd() * 500, col, wob: rnd() * 2 - 1 });
+    for (let j = 0; j < Math.min(v, many); j++) sparks.push({ day: i, oy: rnd() - 0.5, node: id, t0: now + rnd() * durMs * 0.85, dur: 900 + rnd() * 600, col, wob: rnd() * 2 - 1 });
   }
   LANES.forEach(L => { const m = Math.min(L.merges[i], reduceMotion ? 1 : 6);
     for (let k = 0; k < m; k++) rings.push({ node: "repo:" + L.key, t0: now + 200 + rnd() * durMs * 0.8, col: L.color }); });
@@ -566,9 +566,14 @@ function drawSparks(st, now) {
     const k = (now - s.t0) / s.dur, n = NODE[s.node], x0 = g.x(s.day), y0 = g.waveMid + s.oy * half, [x1, y1] = camPoint(cam, n.x, n.y);
     const mx = (x0 + x1) / 2 + s.wob * 80, my = Math.min(y0, y1) - 30 - Math.abs(s.wob) * 40;
     const at = q => { const e = ease(Math.max(0, q)); return [(1 - e) ** 2 * x0 + 2 * (1 - e) * e * mx + e * e * x1, (1 - e) ** 2 * y0 + 2 * (1 - e) * e * my + e * e * y1]; };
+    // a comet: a tail in the node's colour, a glow, and a bright head
+    const sz = g.small ? 0.7 : 1;
     c.fillStyle = s.col;
-    for (let q = 1; q <= 4; q++) { const [qx, qy] = at(k - q * 0.035); c.globalAlpha = 0.5 - q * 0.1; c.beginPath(); c.arc(qx, qy, 2.4 - q * 0.35, 0, 7); c.fill(); }
-    const [x, y] = at(k); c.globalAlpha = 1; c.beginPath(); c.arc(x, y, 2.8, 0, 7); c.fill(); c.globalAlpha = 0.3; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.fill(); c.globalAlpha = 1;
+    for (let q = 1; q <= 8; q++) { const [qx, qy] = at(k - q * 0.022); c.globalAlpha = 0.6 * (1 - q / 9); c.beginPath(); c.arc(qx, qy, (3.6 - q * 0.32) * sz, 0, 7); c.fill(); }
+    const [x, y] = at(k);
+    c.globalAlpha = 0.35; c.beginPath(); c.arc(x, y, 11 * sz, 0, 7); c.fill();
+    c.globalAlpha = 1; c.beginPath(); c.arc(x, y, 4.6 * sz, 0, 7); c.fill();
+    c.fillStyle = "#ffffff"; c.beginPath(); c.arc(x, y, 2.2 * sz, 0, 7); c.fill(); c.globalAlpha = 1;
     if (k > 0.94 && !s.done) { s.done = true; const f = flashes[s.node]; flashes[s.node] = { t: now, n: f && now - f.t < 700 ? f.n + 1 : 1 }; }
   }
   rings = rings.filter(r => now < r.t0 + 900);
@@ -727,19 +732,49 @@ const stick = (t, v = 1) => { const o = osc("square", 2500, t, 0.02), gn = ac.cr
 const crash = (t, v = 1) => noise(t, 1.8, "highpass", 5200, 0.13 * v, "data", 0.6);
 function sub(t, v = 1, dur = 1.8) { const o = osc("sine", 80, t, dur); o.frequency.setValueAtTime(85, t); o.frequency.exponentialRampToValueAtTime(28, t + dur * 0.9); const gn = ac.createGain(); env(gn, t, 0.005, 0.6 * v, dur); o.connect(gn); out(gn, "data"); }
 // --- events (data bus): big moments sound big
-function impact(t, root) { sub(t, 1, 2.2); crash(t, 1.4); kick(t, 1, true); fuzz([root, root + 7, root + 12, root + 19], t, 2.4, 0.17, "data"); noise(t, 0.09, "lowpass", 260, 0.7); }
+// A synth brass section: detuned saws through a filter that opens with a "blat", each note
+// scooping up into pitch; fall drops the notes at the end, like a trombone.
+function brass(notes, t, dur, v, { bright = 1, fall = 0 } = {}) {
+  const f = ac.createBiquadFilter(), peak = 700 + 3600 * bright; f.type = "lowpass"; f.Q.value = 1.3;
+  f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(peak, t + 0.05); f.frequency.exponentialRampToValueAtTime(peak * 0.6, t + 0.25);
+  f.frequency.setValueAtTime(peak * 0.6, t + Math.max(0.26, dur - 0.08)); f.frequency.exponentialRampToValueAtTime(300, t + dur + 0.25);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.03); g.gain.exponentialRampToValueAtTime(v * 0.75, t + 0.2);
+  g.gain.setValueAtTime(v * 0.75, t + Math.max(0.21, dur - 0.05)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.28);
+  f.connect(g); out(g, "data", 0.35);
+  for (const m of notes) for (const det of [-9, 0, 9]) {
+    const o = osc("sawtooth", mtof(m), t, dur + 0.35, det), vg = ac.createGain(); vg.gain.value = 0.3 / Math.sqrt(notes.length);
+    o.frequency.setValueAtTime(mtof(m) * 0.94, t); o.frequency.exponentialRampToValueAtTime(mtof(m), t + 0.06);
+    if (fall) { o.frequency.setValueAtTime(mtof(m), t + dur * 0.45); o.frequency.exponentialRampToValueAtTime(mtof(m - fall), t + dur + 0.25); }
+    o.connect(vg); vg.connect(f);
+  }
+}
+// While an event's horns play, the music dips out of the way and then comes back.
+function duck(t, hold) {
+  const b = BUS.music; if (!b) return; const v = vol("musicVol");
+  for (const g of [b.dry, b.rev, b.echo]) { g.gain.setTargetAtTime(v * 0.22, t, 0.012); g.gain.setTargetAtTime(v, t + hold, 0.18); }
+}
+function impact(t, root, third = 4) { sub(t, 1, 2.2); crash(t, 1.4); kick(t, 1, true); noise(t, 0.09, "lowpass", 260, 0.7);
+  brass([root, root + 7, root + 12, root + 12 + third, root + 19], t, 2.1, 0.2, { bright: 1.15 }); duck(t, 1.9); }
 function powerDown(t) { const o = osc("sawtooth", 600, t, 1.2); o.frequency.setValueAtTime(600, t); o.frequency.exponentialRampToValueAtTime(45, t + 1.1);
   const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.1); const gn = ac.createGain(); env(gn, t, 0.01, 0.12, 1.1); o.connect(f); f.connect(gn); out(gn, "data", 0.5); }
-function eventSound(e, t, root) {
-  const k = e.kind;
-  if (k === "security") { fuzz([root - 12, root - 6], t, 0.7, 0.13, "data", 2200); snare(t, 1); crash(t, 0.6);
-    for (const j of [0, 1]) { const o = osc("square", 880, t + j * 0.2, 0.18); o.frequency.linearRampToValueAtTime(660, t + j * 0.2 + 0.17); const gn = ac.createGain(); env(gn, t + j * 0.2, 0.005, 0.03, 0.17); o.connect(gn); out(gn, "data", 0.4); } }
-  else if (k === "cloud") { bell(root + 36, t, 1, 1.6, "data"); bell(root + 43, t + TICK, 0.7, 1.4, "data"); crash(t, 0.6); fuzz([root, root + 7, root + 12], t, 0.5, 0.08, "data", 3600); }
-  else if (k === "feature" || k === "release") { const o = osc("sawtooth", mtof(root + 12), t, 0.5); o.frequency.exponentialRampToValueAtTime(mtof(root + 24), t + 0.28);
-    const pre = ac.createGain(); pre.gain.value = 1.2; const ws = ac.createWaveShaper(); ws.curve = FUZZ; const gn = ac.createGain(); env(gn, t, 0.01, 0.06, 0.5); o.connect(pre); pre.connect(ws); ws.connect(gn); out(gn, "data", 0.4);
-    fuzz([root + 12, root + 19, root + 24], t + 0.3, 0.6, 0.09, "data", 3400); crash(t + 0.3, 0.5); }
-  else if (k === "leave") { powerDown(t); fuzz([root - 12, root - 5], t, 1.0, 0.1, "data", 1400); }
-  else { fuzz([root, root + 7, root + 12], t, e.count ? 0.9 : 0.5, e.count ? 0.12 : 0.08, "data", 3200); crash(t, e.count ? 0.9 : 0.4); if (e.count) sub(t, 0.6, 1); }
+// Each kind of event has its own horn call, on the chord the music is playing (third: 3 minor, 4 major).
+function eventSound(e, t, root, third = 4) {
+  const k = e.kind, r = root + 12, chord = [r, r + third, r + 7, r + 12];
+  if (k === "security") {   // a tense double stab, with the snare
+    for (const j of [0, 0.19]) brass([r - 12, r - 6, r], t + j, 0.15, 0.2, { bright: 0.85 });
+    snare(t, 1); snare(t + 0.19, 0.8); duck(t, 0.55);
+  } else if (k === "cloud") {   // a rising fanfare, then the chord
+    brass([r], t, 0.11, 0.16); brass([r + 7], t + 0.12, 0.11, 0.16); brass(chord, t + 0.24, 0.85, 0.2, { bright: 1.25 });
+    bell(r + 24, t + 0.24, 0.8, 1.6, "data"); crash(t + 0.24, 0.5); duck(t, 1.15);
+  } else if (k === "feature" || k === "release") {   // a swell up into the chord
+    brass(chord, t, 0.75, 0.19, { bright: 1.05 }); brass([r + 12 + third + 7], t + 0.12, 0.6, 0.12, { bright: 1.2 }); crash(t + 0.05, 0.45); duck(t, 0.95);
+  } else if (k === "leave") {   // a trombone fall
+    brass([r - 12, r - 5], t, 0.9, 0.18, { bright: 0.7, fall: 12 }); powerDown(t + 0.2); duck(t, 1.1);
+  } else if (e.count) {   // a round-number commit: two stabs and a held chord
+    brass(chord, t, 0.12, 0.18); brass(chord, t + 0.16, 0.85, 0.2, { bright: 1.2 }); crash(t + 0.16, 0.9); sub(t + 0.16, 0.6, 1); duck(t, 1.1);
+  } else {   // a milestone: one bright stab
+    brass(chord, t, 0.3, 0.18, { bright: 1.1 }); crash(t, 0.4); duck(t, 0.5);
+  }
 }
 function mergeGlide(t, m) {
   for (const from of [m - 5, m + 7]) { const o = osc("triangle", mtof(from), t, 0.38); o.frequency.setValueAtTime(mtof(from), t); o.frequency.exponentialRampToValueAtTime(mtof(m), t + 0.13);
@@ -765,7 +800,8 @@ function midiNote([, d, m, v, ch, pg], t) {
     return; }
   switch (pg >> 3) {
     case 1: return bell(m, t, vel, Math.min(2.5, d + 0.8));                                   // chromatic percussion
-    case 2: case 7: case 8: case 9: return organ(m, t, Math.max(0.12, d), vel);               // organ, brass, reed, pipe
+    case 7: return brass([m], t, Math.max(0.12, d), 0.055 * vel, { bright: 0.9 });          // brass: the event horns
+    case 2: case 8: case 9: return organ(m, t, Math.max(0.12, d), vel);                      // organ, reed, pipe
     case 3: return pg <= 28 ? guitar(m, t, vel, false) : leadGtr(m, t, Math.max(0.12, d), vel, false);
     case 4: return bass(m, t, vel, Math.min(Math.max(0.15, d), 1.5));
     case 5: case 6: case 11: return pad([m], t, Math.max(0.3, d), 1800, 0, 0.06 * vel);       // strings, ensemble, synth pad
@@ -791,13 +827,13 @@ function scheduleTick(T, tRaw) {
   const bar = Math.floor((T - s.tick) / 16), key = rockKey(s.n), deg = TWELVE_BAR[bar % 12], root = key + deg;
   const [okey, opn] = origKey(s.n), oprog = P[opn], och = oprog[bar % 4];
   const tones = (lo, hi) => { const r = []; for (let o = -3; o <= 4; o++) for (const iv of och) { const m = okey + iv + 12 * o; if (m >= lo && m <= hi) r.push(m); } return r.sort((a, b) => a - b); };
-  const t = tRaw + (rock && b % 4 === 2 ? TICK * 0.3 : 0), evRoot = rock ? key + 12 + deg : okey - 12 + och[0];
+  const t = tRaw + (rock && b % 4 === 2 ? TICK * 0.3 : 0), evRoot = rock ? key + 12 + deg : okey - 12 + och[0], evThird = rock ? 4 : och[1] - och[0];
   (birthsAt[T] || []).forEach((n, k) => { bell((rock ? key + 43 : okey + 24 + och[1]), t + k * TICK * 2, 1, 1.6, "data"); bell((rock ? key + 50 : okey + 31 + och[1]), t + k * TICK * 2 + TICK, 0.7, 1.4, "data"); });
   (deathsAt[T] || []).forEach((n, k) => powerDown(t + k * 0.3));
-  (evAt[T] || []).forEach(e => eventSound(e, t, evRoot));
+  (evAt[T] || []).forEach(e => eventSound(e, t, evRoot, evThird));
   if (seg.type === "chapter") {
     const total = seg.ticks, outro = seg.outro, intro = seg.ch.n === 0;
-    if (lt === 0 && !intro) impact(t, rock ? key + 12 : okey - 12);
+    if (lt === 0 && !intro) impact(t, rock ? key + 12 : okey - 12, rock ? 4 : oprog[0][1] - oprog[0][0]);
     if (band && rock) {
       if (!outro && b === 0 && lt < total - 16) { fuzz([key + 12, key + 19, key + 24], t, 0.32, 0.09, "music", 3000); bass(key, t, 0.9, 0.3); piano([key + 24, key + 28, key + 31, key + 34], t, 0.9, 0.35); }
       if (outro && lt < 32 && lt % 2 === 0) fuzz([key + 12, key + 16, key + 19, key + 22], t, TICK * 1.8, 0.08, "music", 3200);
