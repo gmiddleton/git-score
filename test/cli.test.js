@@ -44,3 +44,21 @@ test("refuses a bad date and a folder that is not a repository", () => {
   const notRepo = spawnSync("node", [BIN, "/"], { encoding: "utf8" });
   assert.equal(notRepo.status, 1); assert.match(notRepo.stderr, /not a git repository/);
 });
+
+test("the example config works against a matching made-up history", () => {
+  const shop = makeRepo("acme-shop"), infra = makeRepo("acme-infra");
+  const day = n => new Date(Date.UTC(2026, 0, n)).toISOString().slice(0, 10);
+  for (let d = 1; d <= 120; d += 2) {
+    shop.commit(day(d), d % 3 ? "Add to cart button" : "Fix payment refund", [d % 3 ? "src/cart/a.ts" : "src/pay/b.ts"]);
+    if (d % 6 === 1) infra.commit(day(d), d < 105 ? "Patch server" : "Scale cloud cluster", [d < 105 ? "servers/web.conf" : "cloud/main.tf"]);
+  }
+  const ex = path.join(path.dirname(BIN), "..", "examples", "acme.score.yaml"), out = path.join(shop.dir, "..", "ex.html");
+  execFileSync("node", [BIN, shop.dir, infra.dir, "-c", ex, "-o", out], { encoding: "utf8" });
+  const data = JSON.parse(readFileSync(out, "utf8").match(/const D = (.*);\n/)[1]);
+  assert.deepEqual(data.chapters.map(c => c.title), ["A new way to pay", "Into the cloud"]);
+  const sum = id => (data.topics[id] || []).reduce((a, b) => a + b, 0);
+  assert.ok(sum("oldpay") > 0 && sum("newpay") > 0, "payments split at the switch");
+  assert.ok(sum("servers") > 0 && sum("cloud") > 0, "hosting split at the move");
+  assert.equal(data.nodes.find(n => n.id === "oldpay").died, data.chapters[0].i);
+  assert.equal(data.drumLegend.tom, "infrastructure");
+});
