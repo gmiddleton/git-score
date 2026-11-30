@@ -11,7 +11,7 @@
     "score": "node bin/git-score.js"
   },
   "dependencies": {
-    "yaml": "2.6.1"
+    "yaml": "2.9.1"
   },
   "peerDependencies": {
     "playwright": ">=1.40"
