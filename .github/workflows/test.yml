@@ -97,14 +97,19 @@ jobs:
           "$GS" "$GITHUB_WORKSPACE" --video film.mp4 --length 10 --compact --fps 2
           ffprobe -v error -show_entries stream=codec_type -of csv=p=0 film.mp4 | tr -d '\r' | sort | tr '\n' ' ' | grep -q "audio video"
       - name: Uninstall it
-        if: runner.os != 'macOS'
+        if: runner.os == 'Linux'
+        run: sudo apt-get remove -y -q git-score && ! command -v git-score
+      - name: Uninstall it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get remove -y -q git-score; ! command -v git-score; exit; fi
-          DIR="$LOCALAPPDATA/Programs/git-score"
-          "$DIR/unins000.exe" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
-          for i in $(seq 60); do [ -e "$DIR/git-score.cmd" ] || break; sleep 1; done   # it hands over to a copy of itself
-          [ ! -e "$DIR/git-score.cmd" ]
-          ! reg query 'HKCU\Environment' //v Path | grep -qi 'Programs\\git-score'   # and off the PATH
+          $dir = "$env:LOCALAPPDATA\Programs\git-score"
+          $p = Start-Process -Wait -PassThru -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          "uninstaller exit code: $($p.ExitCode)"
+          # it hands over to a copy of itself, so wait for the files to go
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\git-score.cmd"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\git-score.cmd") { throw "git-score is still installed" }
+          if ((Get-ItemProperty HKCU:\Environment).Path -match 'Programs\\git-score') { throw "git-score is still on the PATH" }
       - uses: actions/upload-artifact@v7
         with:
           name: git-score-${{ matrix.name }}
