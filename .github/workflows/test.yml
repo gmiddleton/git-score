@@ -1,6 +1,7 @@
 # Runs the whole test suite, the video test included, and builds the installers for Debian,
 # macOS and Windows, on every pull request
-# (Dependabot's too) and on every push to master.
+# (Dependabot's too) and on every push to master. A passing build of master also publishes
+# a release for the version in package.json, if it is new (the release job at the end).
 name: Test
 on:
   pull_request:
@@ -118,3 +119,27 @@ jobs:
             dist/*.pkg
             dist/*.exe
           if-no-files-found: error
+
+  # Every passing build of master publishes a release for the version in package.json, with the
+  # three installers, unless that version is already released. Raise "version" to get a new release.
+  release:
+    name: Publish release
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: [test, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # to create the release and its tag
+    concurrency: release   # never two releases at once
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # history and tags, for the list of changes
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: git-score-*
+          path: out
+          merge-multiple: true
+      - name: Publish the release (if this version isn't released yet)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release.sh out

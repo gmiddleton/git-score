@@ -36,9 +36,8 @@ to share.
 Each installer has Node.js built in, so you need nothing else but git. For `--video` you also need
 ffmpeg, and Google Chrome, Microsoft Edge or Chromium (git-score uses whichever is there).
 
-GitHub builds them on every push: open the repository's **Actions** tab, then the latest **Test** run,
-and download one from **Artifacts** at the bottom of the page. Or build one yourself on that system
-with `npm ci && npm run package`, which writes it to `dist/`.
+Download one from the repository's **Releases** page. Or build one yourself on that system with
+`npm ci && npm run package`, which writes it to `dist/`.
 
 - **Debian, Ubuntu, Mint** (64-bit Intel/AMD): `git-score_<version>_amd64.deb`
 
@@ -235,7 +234,13 @@ GitHub Actions runs the same tests on every pull request and every push to `mast
 so there the video test must run rather than skip. It also builds the installers on Debian, macOS
 and Windows (`scripts/package.js`, and `packaging/git-score.iss` for the Windows setup program),
 runs the tests on macOS and Windows, installs each installer, films this repository with the
-installed `git-score`, and keeps the installers with the run. Dependabot proposes npm and Actions
+installed `git-score`, and keeps the installers with the run.
+
+**Releases are automatic.** When a build of `master` passes, `.github/scripts/release.sh` reads
+`version` from `package.json`. If that version hasn't been released yet, it publishes a release
+(for example `v0.2.0`) with the three installers, install notes and the changes since the last
+release, taken from the commit messages. To release, raise `version` (a fix: `0.2.0` → `0.2.1`; a
+new feature: `0.2.1` → `0.3.0`) and merge to `master`. Builds that don't change it release nothing. Dependabot proposes npm and Actions
 updates each Monday (`.github/dependabot.yml`); CI checks each one before you merge it.
 
 - `src/ingest.js`: reads git.
