@@ -31,6 +31,42 @@ to share.
 
 ## Install
 
+### With an installer (Debian, macOS, Windows)
+
+Each installer has Node.js built in, so you need nothing else but git. For `--video` you also need
+ffmpeg, and Google Chrome, Microsoft Edge or Chromium (git-score uses whichever is there).
+
+GitHub builds them on every push: open the repository's **Actions** tab, then the latest **Test** run,
+and download one from **Artifacts** at the bottom of the page. Or build one yourself on that system
+with `npm ci && npm run package`, which writes it to `dist/`.
+
+- **Debian, Ubuntu, Mint** (64-bit Intel/AMD): `git-score_<version>_amd64.deb`
+
+  ```sh
+  sudo apt install ./git-score_*_amd64.deb     # also installs git, and suggests ffmpeg
+  ```
+
+  It goes in `/usr/lib/git-score`, with the command in `/usr/bin`. To remove it:
+  `sudo apt remove git-score`.
+
+- **macOS** (Apple Silicon and Intel): `git-score-<version>-macos.pkg`. Open it and follow the steps.
+  macOS says it can't check the package the first time, because it isn't signed by a paid Apple
+  developer account: click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
+  It goes in `/usr/local/lib/git-score`, with the command in `/usr/local/bin`. ffmpeg:
+  `brew install ffmpeg`. To remove it:
+
+  ```sh
+  sudo rm -rf /usr/local/lib/git-score /usr/local/bin/git-score && sudo pkgutil --forget io.github.gmiddleton.git-score
+  ```
+
+- **Windows** (10 and 11, 64-bit): `git-score-<version>-windows-setup.exe`. Run it; if Windows says
+  it "protected your PC", click **More info**, then **Run anyway**. It installs for you only, in
+  `%LOCALAPPDATA%\Programs\git-score`, with no administrator password, and puts `git-score` on your
+  PATH: open a new terminal to use it. ffmpeg: `winget install ffmpeg`. To remove it, use
+  **Settings → Apps → Installed apps**.
+
+### From the source
+
 Requires Node 20 or later, and git.
 
 ```sh
@@ -48,6 +84,9 @@ npx playwright install chromium
 ```
 
 ## Uninstall
+
+Installed with an installer? See [Install](#with-an-installer-debian-macos-windows) for how to remove
+it. The rest of this section is for a copy installed from the source.
 
 git-score keeps nothing outside its own folder: no settings, no cache, no background
 service. Undo what you installed, in this order:
@@ -96,7 +135,7 @@ git-score --midi song.mid --video film.mp4  # the band plays your MIDI song, in 
 | `--midi-fit` | stretch or squeeze the film to the song's length instead of looping the song |
 | `--midi-drums` | keep the song's own drums (by default the commits are the drums) |
 | `--json FILE` | also write the score's data as JSON |
-| `--chromium PATH` | a Chromium to use for `--video` (or set `GIT_SCORE_CHROMIUM`) |
+| `--chromium PATH` | a Chromium to use for `--video` (or set `GIT_SCORE_CHROMIUM`); by default Playwright's own, else Google Chrome or Microsoft Edge |
 
 Clone with full history: a shallow clone (`--depth`) is missing its early commits, and
 git-score warns when it sees one (`git fetch --unshallow` fixes it).
@@ -193,7 +232,10 @@ npm test       # unit tests, the CLI end to end, and --video when Chromium and f
 
 GitHub Actions runs the same tests on every pull request and every push to `master`
 (`.github/workflows/test.yml`), with ffmpeg and Chromium installed and `REQUIRE_VIDEO` set,
-so there the video test must run rather than skip. Dependabot proposes npm and Actions
+so there the video test must run rather than skip. It also builds the installers on Debian, macOS
+and Windows (`scripts/package.js`, and `packaging/git-score.iss` for the Windows setup program),
+runs the tests on macOS and Windows, installs each installer, films this repository with the
+installed `git-score`, and keeps the installers with the run. Dependabot proposes npm and Actions
 updates each Monday (`.github/dependabot.yml`); CI checks each one before you merge it.
 
 - `src/ingest.js`: reads git.

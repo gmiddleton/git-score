@@ -25,11 +25,24 @@ export async function loadPlaywright() {
 // addInitScript does not run for setContent, which is how this once went unnoticed.)
 export const videoHtml = html => html.replace("<head>", "<head><script>window.__VIDEO__ = true;</script>");
 
+// --chromium, or GIT_SCORE_CHROMIUM, points at a Chromium already installed. Otherwise Playwright's own
+// Chromium, and failing that (an installed git-score has no `npx playwright install`) Google Chrome or
+// Microsoft Edge, if the computer has one.
+export async function launchChromium(playwright, exe = process.env.GIT_SCORE_CHROMIUM, options = {}) {
+  if (exe) return playwright.chromium.launch({ ...options, executablePath: exe });
+  try { return await playwright.chromium.launch(options); }
+  catch (e) {
+    if (!/Executable doesn't exist|playwright install/i.test(e.message)) throw e;
+    for (const channel of ["chrome", "msedge"]) {
+      try { return await playwright.chromium.launch({ ...options, channel }); } catch {}
+    }
+    throw new Error("--video needs a Chromium: install Google Chrome or Microsoft Edge, run `npx playwright install chromium`, or pass --chromium PATH");
+  }
+}
+
 export async function openPlayer(html, { chromium: exe, width, height, scale, band }) {
   const playwright = await loadPlaywright();
-  // --chromium, or GIT_SCORE_CHROMIUM, points at a Chromium already installed; otherwise Playwright's own
-  const path = exe || process.env.GIT_SCORE_CHROMIUM;
-  const browser = await playwright.chromium.launch(path ? { executablePath: path } : {});
+  const browser = await launchChromium(playwright, exe || process.env.GIT_SCORE_CHROMIUM);
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));

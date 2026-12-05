@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeRepo } from "./helpers.js";
-import { loadPlaywright, openPlayer } from "../src/video.js";
+import { launchChromium, loadPlaywright, openPlayer } from "../src/video.js";
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "git-score.js");
 const has = cmd => { try { execFileSync(cmd, ["-version"], { stdio: "ignore" }); return true; } catch { return false; } };
@@ -37,8 +37,7 @@ test("the page's Export button saves a video with picture and sound", { skip, ti
   for (let d = 1; d <= 6; d++) r.commit(`2026-03-0${d}`, "feat(cart): step " + d, ["src/cart/a.ts"]);
   const dir = path.join(r.dir, ".."), html = path.join(dir, "page.html");
   execFileSync("node", [BIN, r.dir, "-o", html, "--length", "6", "--compact"], { encoding: "utf8", cwd: dir });
-  const exe = process.env.GIT_SCORE_CHROMIUM;
-  const browser = await playwright.chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ["--autoplay-policy=no-user-gesture-required"] });
+  const browser = await launchChromium(playwright, process.env.GIT_SCORE_CHROMIUM, { args: ["--autoplay-policy=no-user-gesture-required"] });
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 } }), errors = [];
     page.on("pageerror", e => errors.push(e.message));
@@ -62,8 +61,7 @@ test("the page's MIDI button plays the song in time with the film", { skip, time
   for (let d = 1; d <= 9; d++) r.commit(`2026-03-0${d}`, "feat(cart): step " + d, ["src/cart/a.ts"]);
   const dir = path.join(r.dir, ".."), html = path.join(dir, "page.html"), midi = path.join(path.dirname(BIN), "..", "examples", "acme-theme.mid");
   execFileSync("node", [BIN, r.dir, "-o", html], { encoding: "utf8", cwd: dir });
-  const exe = process.env.GIT_SCORE_CHROMIUM;
-  const browser = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
+  const browser = await launchChromium(playwright);
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 } }), errors = [];
     page.on("pageerror", e => errors.push(e.message));

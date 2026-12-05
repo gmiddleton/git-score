@@ -1,0 +1,3 @@
+# Check out text files with LF line endings everywhere, Windows included: the tests and the
+# page builder read template/player.html and src/ line by line.
+* text=auto eol=lf

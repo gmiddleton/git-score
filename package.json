@@ -19,7 +19,8 @@
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "score": "node bin/git-score.js",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "package": "node scripts/package.js"
   },
   "dependencies": {
     "yaml": "2.9.1"
