@@ -1,5 +1,7 @@
-# Runs the whole test suite, the video test included, on every pull request
-# (Dependabot's too) and on every push to master.
+# Runs the whole test suite, the video test included, and builds the installers for Debian,
+# macOS and Windows, on every pull request
+# (Dependabot's too) and on every push to master. A passing build of master also publishes
+# a release for the version in package.json, if it is new (the release job at the end).
 name: Test
 on:
   pull_request:
@@ -28,3 +30,116 @@ jobs:
       - run: npm test
         env:
           REQUIRE_VIDEO: "1"
+
+  # Builds an installer for each system, with Node.js built in, installs it, films this
+  # repository's own history with the installed git-score (a page and a short video), and keeps
+  # the installer with the run (Actions tab -> the run -> Artifacts). On macOS and Windows it
+  # runs the whole test suite first, the video tests included.
+  package:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Debian, os: ubuntu-24.04}
+          - {name: macOS, os: macos-15}
+          - {name: Windows, os: windows-2025}
+    defaults:
+      run: {shell: bash}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the whole history, for the film of this repository
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install ffmpeg for the video tests
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg ;;
+            macOS) command -v ffmpeg || brew install ffmpeg ;;
+            Windows) command -v ffmpeg || choco install ffmpeg -y --no-progress ;;
+          esac
+      - name: Tests (Linux runs them in the test job)
+        if: runner.os != 'Linux'
+        run: npm test
+        env:
+          REQUIRE_VIDEO: "1"   # with the runner's Google Chrome, as Playwright's own Chromium isn't installed
+      - name: Install Inno Setup (makes the Windows setup program)
+        if: runner.os == 'Windows'
+        run: '[ -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress'
+      - name: Build the installer
+        run: npm run package
+      - name: Install it
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y -q ./dist/git-score_*_amd64.deb
+          else sudo installer -pkg dist/git-score-*-macos.pkg -target /; fi
+      - name: Install it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\git-score-*-windows-setup.exe).FullName
+          Start-Process -Wait -FilePath $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          if ((Get-ItemProperty HKCU:\Environment).Path -notmatch 'Programs\\git-score') { throw "git-score is not on the user's PATH" }
+      - name: Film this repository with the installed git-score
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then GS="$LOCALAPPDATA/Programs/git-score/git-score.cmd"; OUT="$(cygpath -m "$RUNNER_TEMP")"
+          else GS="$(command -v git-score)"; OUT="$RUNNER_TEMP"; fi
+          echo "Installed: $GS"
+          cd "$OUT"   # outside the checkout, so nothing can come from it but the history
+          "$GS" --help | head -n 1
+          "$GS" "$GITHUB_WORKSPACE" -o score.html
+          grep -q "const D = " score.html
+          "$GS" "$GITHUB_WORKSPACE" --video film.mp4 --length 10 --compact --fps 2
+          ffprobe -v error -show_entries stream=codec_type -of csv=p=0 film.mp4 | tr -d '\r' | sort | tr '\n' ' ' | grep -q "audio video"
+      - name: Uninstall it
+        if: runner.os == 'Linux'
+        run: sudo apt-get remove -y -q git-score && ! command -v git-score
+      - name: Uninstall it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\git-score"
+          $p = Start-Process -Wait -PassThru -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          "uninstaller exit code: $($p.ExitCode)"
+          # it hands over to a copy of itself, so wait for the files to go
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\git-score.cmd"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\git-score.cmd") { throw "git-score is still installed" }
+          if ((Get-ItemProperty HKCU:\Environment).Path -match 'Programs\\git-score') { throw "git-score is still on the PATH" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: git-score-${{ matrix.name }}
+          path: |
+            dist/*.deb
+            dist/*.pkg
+            dist/*.exe
+          if-no-files-found: error
+
+  # Every passing build of master publishes a release for the version in package.json, with the
+  # three installers, unless that version is already released. Raise "version" to get a new release.
+  release:
+    name: Publish release
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: [test, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # to create the release and its tag
+    concurrency: release   # never two releases at once
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # history and tags, for the list of changes
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: git-score-*
+          path: out
+          merge-multiple: true
+      - name: Publish the release (if this version isn't released yet)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release.sh out

@@ -92,8 +92,10 @@ async function main() {
   }
 }
 
-// run only when called as a command (npm's bin link included), not when a test imports it
-const invoked = (() => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })();
+// run only when called as a command (npm's bin link included), not when a test imports it.
+// Windows paths compare without case: the drive letter can come back as c: or C:.
+const samePath = (a, b) => process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+const invoked = (() => { try { return samePath(realpathSync(process.argv[1]), fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (invoked) {
   main().catch(e => fail(e.message));
 }

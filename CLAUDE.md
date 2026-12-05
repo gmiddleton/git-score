@@ -23,6 +23,14 @@ A command-line tool that turns git history into an animated film with music. See
 - Music shipped in the repo is original (`examples/acme-theme.mid` is written by
   `scripts/example-midi.js`). Never add someone else's song.
 
+## Versions and releases
+
+- A passing build of `master` publishes `v<version>` from `package.json`, with the Debian, macOS
+  and Windows installers, if that version isn't released yet (`.github/scripts/release.sh`).
+- A change to how git-score behaves raises `version` in the same pull request: a fix raises the
+  last number, a new feature the middle one. Docs, tests and build changes don't. Never create
+  release tags by hand.
+
 ## Before pushing
 
 ```sh
