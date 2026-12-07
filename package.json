@@ -36,6 +36,6 @@
   "license": "UNLICENSED",
   "private": true,
   "devDependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.65.2"
   }
 }
